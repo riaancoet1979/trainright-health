@@ -1,119 +1,169 @@
 // ============================================================
-// TrainRight Health — Garage Block 12
-// 12-week push/pull/legs/upper/lower hypertrophy block — 5 days/week
+// TrainRight Health — KB & DB 12
+// 12-week, 6-day kettlebell and dumbbell block.
 //
-// CALENDAR-ANCHORED (2026-09-16). This block is not "16 weeks from
-// whenever you press start" — it is built backwards from a fixed finish:
-// the last week is the first week of December 2026. Starting Monday
-// 14 September 2026 puts week 12 on the week of Monday 30 November and
-// ends the block on Sunday 6 December.
+// CALENDAR-ANCHORED. Start Monday 14 December 2026 and week 12 is the
+// week of Monday 1 March 2027, closing Sunday 7 March 2027.
 //
-// Losing four weeks against the old 16-week plan is paid for by
-// compressing the progression rather than truncating it: the mid-block
-// deload happens once instead of twice, the build and peak blocks are
-// shorter, and each block now steps INTENSITY down the RIR ladder as
-// well as adding sets. Peak volume is identical to the old week 13–15 —
-// it is simply reached in week 10 instead of week 13.
+//   Mon Push A · Tue Pull A · Wed Legs A
+//   Thu Push B · Fri Pull B · Sat Legs B · Sun rest
 //
-//   Push  — chest, shoulders, triceps
-//   Pull  — back, rear delts, biceps
-//   Legs  — quad-led, calves, core
-//   Upper — second dose, lighter and higher rep
-//   Lower — hinge-led, unilateral, carries
+// Sessions are superset pairs (A, B, C) plus a finisher, about 40 minutes.
+// Most exercises change every two weeks. Six anchors stay: incline DB press,
+// pull-up clusters, Bulgarian split squat, seated DB press, one-arm row,
+// DB Romanian deadlift.
 //
-// Every muscle is trained TWICE a week. That is the whole point of the
-// split: the 2025 dose-response evidence says weekly SET VOLUME drives
-// hypertrophy and frequency barely matters once volume is equated — but
-// there is a per-session ceiling (~11 productive sets), so a muscle
-// trained once a week is capped below its useful weekly dose.
+// Equipment: dumbbells 4–25 kg per hand, two 10 kg kettlebells, an adjustable
+// bench at 30–45°, a pull-up bar. No dips. Pull-ups are bodyweight clusters,
+// never to failure. Unilateral work leads with the left side.
 //
-// Equipment: adjustable bench, squat/bench rack, pull-up bar, barbell +
-// plates, EZ bar + plates, dumbbells, 2 kettlebells.
-//
-// CONSTRAINTS (confirmed 2026-09-10):
-//  - No dips anywhere. Triceps volume comes from EZ/DB extension lines.
-//  - Pull-ups are bodyweight only and programmed as CLUSTERS, never to
-//    failure inside a block. See PULLUP_NOTE.
-//  - Unilateral work leads with the LEFT side; the right matches whatever
-//    the left did cleanly, never more.
+// Garage Block 12 (barbell Push/Pull/Legs/Upper/Lower, Sep–Dec 2026) is no
+// longer the active programme. Its logs stay in storage; see legacyExercises.ts
+// and the v2→v3 migration.
 // ============================================================
 
 import type {
-  ProgramPhase, ProgramDay, ProgramExercise, DayTypeTargets, SessionKey,
+  ProgramPhase, ProgramDay, ProgramExercise, DayTypeTargets, SessionKey, ExerciseCategory,
 } from '../types/training';
+import {
+  WEEK1_SESSIONS, RESET_SESSIONS, TEMPO_SESSIONS, UNILATERAL_SESSIONS,
+  INTENSIFY_SESSIONS, PEAK_SESSIONS,
+  type ExRow, type RawSession,
+} from './kbDbSessions';
 
-export const PROGRAM_NAME = 'Garage Block 12';
+export const PROGRAM_NAME = 'KB & DB 12';
 
-/**
- * Length of the block in weeks. Single source of truth — the week clamp in
- * the training engine and the phase-preview cards all read this instead of
- * hard-coding a number, which is how the old 16 ended up in five places.
- */
+/** Length of the block in weeks. The engine and the Settings summary read this. */
 export const PROGRAM_WEEKS = 12;
 
 /**
- * Monday the block is written to start on, so week 12 lands on the week of
- * Monday 30 November 2026 and the block closes on Sunday 6 December — the
- * first week of December, as asked. Used to prefill the start-date pickers;
- * a different start date still works, it just moves the finish.
+ * Monday the block is written to start on, so week 12 closes on Sunday
+ * 7 March 2027. A different start date still runs the same twelve weeks;
+ * it just moves the finish.
  */
-export const RECOMMENDED_START = '2026-09-14';
-export const PROGRAM_FINISH = '2026-12-06';
+export const RECOMMENDED_START = '2026-12-14';
+export const PROGRAM_FINISH = '2027-03-07';
+
+/** The six sessions, Monday to Saturday. */
+export const SESSION_KEYS: SessionKey[] = ['pushA', 'pullA', 'legsA', 'pushB', 'pullB', 'legsB'];
+
+export const SESSION_LABELS: Record<SessionKey, string> = {
+  pushA: 'Push A',
+  pullA: 'Pull A',
+  legsA: 'Legs A',
+  pushB: 'Push B',
+  pullB: 'Pull B',
+  legsB: 'Legs B',
+};
+
+/**
+ * Labels for day keys that are no longer scheduled. Used when an old log is
+ * shown back, not in the day picker.
+ */
+export const LEGACY_DAY_LABELS: Record<string, string> = {
+  push: 'Push — Garage Block 12',
+  pull: 'Pull — Garage Block 12',
+  legs: 'Legs — Garage Block 12',
+  upper: 'Upper — Garage Block 12',
+  lower: 'Lower — Garage Block 12',
+  mon: 'Monday — earlier block',
+  tue: 'Tuesday — earlier block',
+  thu: 'Thursday — earlier block',
+  sat: 'Saturday — earlier block',
+};
+
+/** The six lifts that stay put so a repeated log means something. */
+export const ANCHOR_IDS = [
+  'incline_db_press',
+  'pullup_cluster',
+  'bulgarian_split_squat',
+  'seated_db_press',
+  'sa_db_row',
+  'db_rdl',
+] as const;
+
+/**
+ * Previous ids that should count as the current one for last-session lookup
+ * and the coach. hollow_rock stays so the alias mechanism is not an empty map.
+ */
+export const EXERCISE_ID_ALIASES: Record<string, string[]> = {
+  hollow_rock: ['hollow_hold'],
+  // Chest-supported rows kept the same id. One-arm rows kept sa_db_row.
+  // Pull-up clusters kept pullup_cluster. These aliases cover the renames.
+  sa_db_row: ['single_arm_row'],
+};
 
 export const SESSION_NOTE =
-  'Five to ten minutes of general warm-up, then two ramp-up sets on the first heavy lift of the day.';
+  'Five minutes to warm up, then one light set of the first exercise. ' +
+  'In each pair do the first move, rest about 20 seconds, do the second, then take the longer rest. ' +
+  'Running late: cut the finisher first, then pair C. Never cut pair A.';
 
-export const WARMUP = [
-  'Cat-cow + thoracic rotations ×8',
-  'Band pull-aparts ×15',
-  'Band external rotation ×12 / side',
-  'Scap push-up ×10',
-  'Deep squat hold 30 s',
-  'Two ramp-up sets on the first lift (50% and 75% of working weight)',
+const WARMUP_PUSH = [
+  '10 scapular push-ups',
+  '8 kettlebell halos each way',
+  '10 light lateral raises',
+  'One light set of the first exercise, 8 reps',
+];
+const WARMUP_PULL = [
+  '20 s dead hang',
+  '8 scapular pulls',
+  '10 light reverse flys',
+  '8 light kettlebell deadlifts, then one light set of the first exercise',
+];
+const WARMUP_LEGS = [
+  '10 bodyweight squats',
+  '8 glute bridges per side',
+  '8 kettlebell deadlifts and 6 light swings',
+  'One light set of the first exercise, 8 reps',
 ];
 
-// ── Nutrition targets (confirmed 2026-09-10) ──
+export const WARMUP = [
+  ...WARMUP_PUSH,
+  ...WARMUP_PULL,
+  ...WARMUP_LEGS,
+];
+
+const WARMUP_FOR: Record<SessionKey, string[]> = {
+  pushA: WARMUP_PUSH,
+  pushB: WARMUP_PUSH,
+  pullA: WARMUP_PULL,
+  pullB: WARMUP_PULL,
+  legsA: WARMUP_LEGS,
+  legsB: WARMUP_LEGS,
+};
+
+const GOAL: Record<SessionKey, string> = {
+  pushA: 'Chest, shoulders and triceps. Pairs, then a short finisher. About 40 minutes.',
+  pullA: 'Back, biceps and rear delts. Pull-ups as clusters, never to failure.',
+  legsA: 'Quads, hamstrings, glutes and calves. Left side first on single-leg work.',
+  pushB: 'Shoulders first, then chest and triceps. The second push dose of the week.',
+  pullB: 'Back, biceps and rear delts. The second pull dose, hinge and row emphasis.',
+  legsB: 'Hinge-led legs and calves. The second leg dose of the week.',
+};
+
+// ── Nutrition targets — unchanged. Only which weekdays count as training moved. ──
 //
-// Protein and fat are held IDENTICAL across both day types; carbs are the
-// only lever. Protein protects lean mass in a deficit and fat holds hormones
-// steady, so neither is what you cut on an easier day — 50 g of carbs is.
-// That also makes the difference a single number to remember.
-//
-//   Training  190×4 + 180×4 + 69×9 = 760 + 720 + 621 = 2,101 kcal
-//   Rest      190×4 + 130×4 + 69×9 = 760 + 520 + 621 = 1,901 kcal
+//   Training  190×4 + 180×4 + 69×9 = 2,101 kcal
+//   Rest      190×4 + 130×4 + 69×9 = 1,901 kcal
 export const DEFAULT_DAY_TYPE_TARGETS: DayTypeTargets = {
   training: { dailyCalories: 2101, dailyProtein: 190, dailyCarbs: 180, dailyFats: 69 },
   rest: { dailyCalories: 1901, dailyProtein: 190, dailyCarbs: 130, dailyFats: 69 },
 };
 
-/**
- * Lean-gain targets (updated 2026-10-26). Protein raised to ~2.4 g/kg at 88 kg,
- * in line with Vargas-Molina et al. 2026 (2.5 g/kg recomp study); calories
- * unchanged, the extra protein is paid for with a little carb and fat.
- *   Training  210×4 + 244×4 + 65×9 = 840 + 976 + 585 = 2,401 kcal
- *   Rest      210×4 + 194×4 + 65×9 = 840 + 776 + 585 = 2,201 kcal
- */
+/** Lean-gain targets. Calories unchanged from the previous preset update. */
 export const LEAN_GAIN_TARGETS: DayTypeTargets = {
   training: { dailyCalories: 2401, dailyProtein: 210, dailyCarbs: 244, dailyFats: 65 },
   rest: { dailyCalories: 2201, dailyProtein: 210, dailyCarbs: 194, dailyFats: 65 },
 };
 
-/**
- * The first lean-gain preset (190 P / 69 F). Anyone still on exactly these
- * numbers is moved to LEAN_GAIN_TARGETS when targets are read; customised
- * targets are left alone.
- */
+/** Original lean-gain preset. Readers still on exactly these numbers are moved forward. */
 export const LEAN_GAIN_TARGETS_V1: DayTypeTargets = {
   training: { dailyCalories: 2401, dailyProtein: 190, dailyCarbs: 255, dailyFats: 69 },
   rest: { dailyCalories: 2201, dailyProtein: 190, dailyCarbs: 205, dailyFats: 69 },
 };
 
-/** The five sessions, in the order they are trained. */
-export const SESSION_KEYS: SessionKey[] = ['push', 'pull', 'legs', 'upper', 'lower'];
-
 // ════════════════════════════════════════════════════════════
-// PROGRAMME NOTES — rendered in the app so the reasoning travels with
-// the programme instead of living in a chat log.
+// PROGRAMME NOTES
 // ════════════════════════════════════════════════════════════
 
 export interface ProgramNote {
@@ -122,88 +172,104 @@ export interface ProgramNote {
   body: string;
 }
 
+export const CALENDAR_NOTE: ProgramNote = {
+  id: 'calendar',
+  title: 'Twelve weeks, Monday 14 December to Sunday 7 March',
+  body:
+    'Start on Monday 14 December 2026 and the block closes on Sunday 7 March 2027. ' +
+    'Week 1 is foundations, with Monday as a baseline test. Then two-week blocks: ' +
+    'Reset, Tempo, Single-limb, Intensify, Peak. Week 12 is an easy week and a retest of the six anchors. ' +
+    'A different start date still works — it shifts the finish, it does not change the weeks.',
+};
+
+export const SPLIT_NOTE: ProgramNote = {
+  id: 'split',
+  title: 'Push, pull and legs, twice a week',
+  body:
+    'Monday Push A, Tuesday Pull A, Wednesday Legs A, Thursday Push B, Friday Pull B, Saturday Legs B, Sunday rest. ' +
+    'Six days in a row is the plan. Sunday is the rest day, and a walk of 20–30 minutes is enough. ' +
+    'Each muscle is trained twice. The sessions rotate in that order if you train on a different date.',
+};
+
+export const PAIRS_NOTE: ProgramNote = {
+  id: 'pairs',
+  title: 'How 40 minutes is put together',
+  body:
+    'Warm up for 5 minutes. Then three pairs — A, B and C — and a finisher of about 6 minutes. ' +
+    'Do the first exercise, rest about 20 seconds, do the second, then take the longer rest printed on the second exercise. ' +
+    'The two moves use different muscles, so each muscle gets about two minutes before it is asked again. ' +
+    'If you are short of time, drop the finisher, then pair C. Do not drop pair A.',
+};
+
 export const REST_RULE: ProgramNote = {
   id: 'rest',
-  title: 'Rest long enough that the next set does not collapse — and not a second longer',
+  title: 'Rest is printed on the exercise',
   body:
-    'The 2024 Bayesian meta-analysis found no further hypertrophy benefit past 90 seconds; the ' +
-    'only band that measurably underperforms is under a minute. Longer rests on the heavy ' +
-    'compounds exist to protect your reps, not because rest itself builds anything. Isolation ' +
-    'work gets 90 s, secondary compounds 2 min, heavy compounds 2–3 min. Ticking a set starts ' +
-    'that exercise’s own rest timer.',
+    'The short rest (about 20 seconds) sits between the two moves in a pair. The longer rest is after the pair, ' +
+    'and it changes by block: 60–90 seconds while you learn the movements, 75–90 on the main pairs in the reset, ' +
+    '60 seconds straight through the single-limb block, 90 seconds after the first pair when the weights get heavy. ' +
+    'Pull-up clusters rest 20–30 seconds between clusters. Ticking a set starts that exercise’s own timer.',
 };
 
 export const RIR_GUIDE: ProgramNote = {
   id: 'rir',
   title: 'RIR — reps in reserve',
   body:
-    'How many more reps you could have done before failing. 2–3 RIR: working, bar still moving ' +
-    'fast. 1–2 RIR: last rep slows noticeably, you would get one more, maybe. 0–1 RIR: last rep ' +
-    'is a grind. 0 RIR is failure. Most people overestimate how many reps they have left — it ' +
-    'sharpens after a few weeks. Never take a heavy barbell lift to failure while training alone.',
+    'How many more reps you could have done. Week 1 leaves 3. Week 2 leaves 2–3, week 3 leaves 2, and the tempo and single-limb blocks leave 2. ' +
+    'Intensify and peak leave 1–2, but presses stay at 2 because you train alone — never grind a press to failure. ' +
+    'Isolation in the peak block may touch 0–1. Week 12 leaves about 4, and the last set of each anchor is a retest at your week-2 weight, stopping at 1. ' +
+    'Weeks 1 and 2 are written easy on purpose. Do not add sets.',
 };
 
 export const PROGRESSION_RULE: ProgramNote = {
   id: 'progression',
-  title: 'Double progression',
+  title: 'Double progression, in dumbbell steps',
   body:
-    'Stay at the same weight until every set hits the TOP of its rep range at the target RIR. ' +
-    'Then add weight and drop back to the bottom of the range: 2.5 kg on upper-body lifts, 5 kg ' +
-    'on squats, RDLs and hip thrusts. Two sessions with no rep added is a stall, not a bad day — ' +
-    'drop the load 10% and build back. If the same lift stalls twice in one block, swap it for ' +
-    'its substitute rather than fighting it.',
-};
-
-export const EFFORT_RULE: ProgramNote = {
-  id: 'effort',
-  title: 'Rep range matters less than effort',
-  body:
-    'Anything from 5 to 30 reps builds muscle at roughly the same rate provided the set finishes ' +
-    'close to failure. So pick the rep range by what is safe to load, and control intensity with ' +
-    'RIR rather than the rep count. That is why heavy compounds sit at 5–8 and isolation work at ' +
-    '12–25 — the loading differs, not the growth.',
+    'Pick the heaviest dumbbell where every set reaches the bottom of the rep range at the reps in reserve for the block. ' +
+    'Stay there until every set hits the top of the range, then step up about 2–2.5 kg and start at the bottom again. ' +
+    'When the next dumbbell is too big, or you are already at 25 kg: add a rep, then a slower 3-second lowering, then a pause, ' +
+    'then 15 seconds less rest, then a single-arm or single-leg version. ' +
+    'The 10 kg kettlebells progress by reps, speed, shorter rests, one-arm versions, or longer carries — not by a heavier bell. ' +
+    'Left side first. The right side repeats the left’s reps and does not do more.',
 };
 
 export const PULLUP_NOTE: ProgramNote = {
   id: 'pullups',
-  title: 'Pull-ups: four reps is a strength ceiling, not a volume tool',
+  title: 'Pull-ups stay clusters, and they never go to failure',
   body:
-    'At a four-rep max, sets to failure buy a lot of fatigue for very little total work — maybe ' +
-    'twelve hard reps a session, every one under high shoulder load. Clusters solve this: five ' +
-    'sets of two or three, each stopping well short of failure, gets the same reps at a fraction ' +
-    'of the joint cost and adds reps faster because you practise the movement fresh every set. ' +
-    'Never take a pull-up set to failure during a block. When 5×3 feels easy, go to 5×4. Retest ' +
-    'a true max only in the deload weeks — 6 and 12. Barbell rows and chest-supported rows ' +
-    'carry the back volume in the meantime.',
+    'Your max is about 4 reps, so sets to failure buy shoulder fatigue for very few clean reps. ' +
+    'Week 1 is 4 clusters of 2. From the reset through the peak it is 5 clusters of 2–3. Week 12 is 3 easy clusters. ' +
+    'Add a rep per cluster only after two sessions where every cluster hit 3 cleanly. ' +
+    'A 4-rep cluster is only for the peak, and only when every cluster of 3 is easy. ' +
+    'The cluster count does not grow when the block gets harder. The Monday of week 1 is the one time you test a max set, and you stop when a rep gets sloppy.',
 };
 
-export const CALENDAR_NOTE: ProgramNote = {
-  id: 'calendar',
-  title: 'Twelve weeks, finishing the first week of December',
+export const ANCHOR_NOTE: ProgramNote = {
+  id: 'anchors',
+  title: 'Six anchors, and a log on every set',
   body:
-    'The block is anchored to a finish date rather than run open-ended. Start Monday ' +
-    '14 September 2026 and week 12 is the week of Monday 30 November, closing on Sunday ' +
-    '6 December. Four weeks shorter than a standard block means the progression is denser, ' +
-    'not shorter: one mid-block deload instead of two, and every block steps both volume and ' +
-    'effort — Block A at the prescribed reps in reserve, Block B one notch harder with an extra ' +
-    'set, Block C one notch harder again with two. Heavy barbell lifts never go below 1 rep in ' +
-    'reserve, whatever the block says, because you train alone.',
+    'Most exercises change every two weeks. These six stay, one per session: incline DB press, pull-up clusters, ' +
+    'Bulgarian split squat, seated neutral-grip DB press, one-arm DB row, DB Romanian deadlift. ' +
+    'Log weight, reps and reps in reserve on every set. That is the only progress check you need. ' +
+    'Fill from last copies the previous time you did that exercise, including a repeat from an earlier block.',
 };
 
-export const LOGGING_RULE: ProgramNote = {
-  id: 'logging',
-  title: 'Log weight × reps × RIR for every set',
+export const EQUIPMENT_NOTE: ProgramNote = {
+  id: 'equipment',
+  title: 'What you train with',
   body:
-    'Without last week’s numbers, double progression is guesswork — and guesswork is how five ' +
-    'days a week turns into maintenance. The app shows last session’s sets under each exercise: ' +
-    'beat them or match them, and write down why when you cannot.',
+    'Dumbbells from 4 to 25 kg per hand, treated as steps of about 2–2.5 kg. Two 10 kg kettlebells. ' +
+    'The bench goes to 30–45°. A pull-up bar. No dips anywhere. ' +
+    'Main lifts use dumbbells. The bells are for swings, cleans, carries, get-ups, side swings and finishers. ' +
+    'In swings and carries keep the lower back flat, never rounded. Stop any move that gives a sharp pain.',
 };
 
 export const PROGRAM_NOTES: ProgramNote[] = [
-  CALENDAR_NOTE, REST_RULE, RIR_GUIDE, PROGRESSION_RULE, EFFORT_RULE, PULLUP_NOTE, LOGGING_RULE,
+  CALENDAR_NOTE, SPLIT_NOTE, PAIRS_NOTE, REST_RULE, RIR_GUIDE,
+  PROGRESSION_RULE, PULLUP_NOTE, ANCHOR_NOTE, EQUIPMENT_NOTE,
 ];
 
-/** Weekly set volume this split delivers, against the target range. */
+/** Weekly direct sets, and the fractional total (indirect sets count half), for weeks 4–11. */
 export interface VolumeRow {
   muscle: string;
   direct: number;
@@ -212,388 +278,350 @@ export interface VolumeRow {
   targetHigh: number;
 }
 
+/**
+ * Weeks 4–11, when every role is trained for its full set count.
+ * Week 1 is two sets (pull-ups four clusters). Weeks 2–3 cut pair C to two sets.
+ * Fractional = direct + half of each indirect set, same counting as the plan.
+ */
 export const WEEKLY_VOLUME: VolumeRow[] = [
-  { muscle: 'Back', direct: 17, fractional: 19, targetLow: 14, targetHigh: 20 },
-  { muscle: 'Chest', direct: 13, fractional: 13, targetLow: 12, targetHigh: 16 },
-  { muscle: 'Quads', direct: 12, fractional: 14, targetLow: 12, targetHigh: 16 },
-  { muscle: 'Hams & glutes', direct: 10, fractional: 13, targetLow: 10, targetHigh: 14 },
-  { muscle: 'Side delts', direct: 8, fractional: 12, targetLow: 10, targetHigh: 16 },
-  { muscle: 'Calves', direct: 8, fractional: 8, targetLow: 8, targetHigh: 12 },
-  { muscle: 'Triceps', direct: 7, fractional: 12, targetLow: 8, targetHigh: 14 },
-  { muscle: 'Biceps', direct: 8, fractional: 14, targetLow: 8, targetHigh: 14 },
-  { muscle: 'Rear delts', direct: 6, fractional: 10, targetLow: 6, targetHigh: 10 },
-  { muscle: 'Core', direct: 5, fractional: 7, targetLow: 6, targetHigh: 10 },
+  { muscle: 'Chest', direct: 12, fractional: 12, targetLow: 10, targetHigh: 20 },
+  { muscle: 'Back', direct: 18, fractional: 18, targetLow: 10, targetHigh: 20 },
+  { muscle: 'Quads', direct: 12, fractional: 12, targetLow: 10, targetHigh: 20 },
+  { muscle: 'Hamstrings and glutes', direct: 12, fractional: 18, targetLow: 10, targetHigh: 20 },
+  { muscle: 'Shoulders (press)', direct: 6, fractional: 12, targetLow: 8, targetHigh: 16 },
+  { muscle: 'Side delts', direct: 11, fractional: 11, targetLow: 8, targetHigh: 16 },
+  { muscle: 'Rear delts', direct: 6, fractional: 15, targetLow: 6, targetHigh: 16 },
+  { muscle: 'Biceps', direct: 6, fractional: 15, targetLow: 8, targetHigh: 16 },
+  { muscle: 'Triceps', direct: 6, fractional: 15, targetLow: 8, targetHigh: 16 },
+  { muscle: 'Calves', direct: 8, fractional: 8, targetLow: 6, targetHigh: 12 },
+  { muscle: 'Core', direct: 7, fractional: 7, targetLow: 6, targetHigh: 10 },
 ];
 
 export const VOLUME_NOTE =
-  'Indirect sets count as half. A barbell row is a full set for back and half a set for biceps — ' +
-  'that half-counting method predicted real-world growth better than any other in the 2025 ' +
-  'dose-response analysis. Arms still get no dedicated day, but biceps and rear delts now carry ' +
-  'direct work on two days each — the two muscles the indirect sets alone left at the bottom of range.';
+  'Direct sets, with the fractional total beside them. Indirect sets count half. ' +
+  'This table is weeks 4–11, when the sessions are full. Week 1 is two sets a move (pull-ups are four clusters). ' +
+  'Weeks 2–3 use three sets on pairs A and B and two on pair C. ' +
+  'Calves sit toward the bottom of the range and rear delts run a little high on purpose: the hinge work already hits the posterior chain.';
 
-/** Swaps to reach for when a lift bothers a joint or stalls twice. */
 export interface Swap { from: string; to: string }
 
 export const SWAPS: Swap[] = [
-  { from: 'Barbell Overhead Press', to: 'Seated dumbbell press, neutral grip, left arm leading.' },
-  { from: 'Barbell Bench Press', to: 'Flat dumbbell press — the free path lets each shoulder find its own groove.' },
-  { from: 'Dumbbell Pullover', to: 'Straight-arm kettlebell pullover with a shorter range, or drop it and add a set of rows.' },
-  { from: 'Hanging Leg Raise', to: 'Lying leg raise or bench knee tuck — no hanging load on the shoulder.' },
-  { from: 'Barbell Hip Thrust', to: 'Kettlebell swings, 4 × 15, or single-leg glute bridges off the bench.' },
-  { from: 'Front Squat', to: 'Goblet squat with the heavier kettlebell, higher reps.' },
+  { from: 'Incline DB press', to: 'Floor press with dumbbells if the incline pinches the shoulder. Same reps, same reps in reserve.' },
+  { from: 'Seated DB press', to: 'Half-kneeling kettlebell press, left arm first, if the seated press bothers the neck.' },
+  { from: 'Bulgarian split squat', to: 'Split squat or reverse lunge. Left leg first, and the right matches those reps.' },
+  { from: 'DB Romanian deadlift', to: 'Single-leg DB deadlift, or a hip thrust on the bench, if the hinge bothers the back. Keep the back flat.' },
+  { from: 'One-arm DB row', to: 'Chest-supported incline row if the low back takes over. Do not turn it into a swing.' },
+  { from: 'Pull-up clusters', to: 'Stop the clusters and add a set of chest-supported rows. Do not take pull-ups to failure to “make up” the reps.' },
 ];
 
 // ════════════════════════════════════════════════════════════
-// THE FIVE SESSIONS
-//
-// Defined once, then derived per block with block-specific set counts.
-// Hand-writing 30 near-identical day objects is how programmes drift out
-// of sync with themselves.
+// SETS, REST, RIR
 // ════════════════════════════════════════════════════════════
 
-type Ex = ProgramExercise;
-
-const PUSH: Ex[] = [
-  {
-    id: 'bb_bench', name: 'Barbell Bench Press', sets: 4, repsSpec: '5–8',
-    equipment: 'Barbell + rack', category: 'bench', rest: '2–3 min', restSeconds: 150, rir: '2–3',
-    cues: 'Touch the same spot every rep and keep the elbows tucked to about 60°.',
-    emphasis: 'Your heaviest press of the week.',
-    progression: '+2.5 kg when all sets hit 8 at 2 RIR',
-  },
-  {
-    id: 'bb_ohp', name: 'Barbell Overhead Press', sets: 3, repsSpec: '6–10',
-    equipment: 'Barbell + rack', category: 'press', rest: '2–3 min', restSeconds: 150, rir: '2',
-    cues: 'Out of the rack, standing. Never grind the last rep — if the bar slows badly, rack it and call the set.',
-    regression: 'Seated DB press, neutral grip, left arm leading',
-  },
-  {
-    id: 'incline_db_press', name: 'Incline Dumbbell Press', sets: 3, repsSpec: '8–12',
-    equipment: 'Dumbbells + bench', category: 'bench', rest: '2 min', restSeconds: 120, rir: '1–2',
-    leftFocus: true,
-    cues: 'Bench at 30°. Left arm sets the pace — match the right to whatever the left can do cleanly.',
-  },
-  {
-    id: 'db_lateral', name: 'Dumbbell Lateral Raise', sets: 4, repsSpec: '12–20',
-    equipment: 'Dumbbells', category: 'isolation', rest: '90 s', restSeconds: 90, rir: '0–1',
-    cues: 'Light and strict, no swing.',
-    emphasis: 'This is where side-delt width comes from — pressing alone will not build it.',
-  },
-  {
-    id: 'ez_skullcrusher', name: 'EZ-Bar Skullcrusher', sets: 3, repsSpec: '10–15',
-    equipment: 'EZ bar + bench', category: 'isolation', rest: '90 s', restSeconds: 90, rir: '1',
-    cues: 'Lower behind the forehead, not to it. Elbows stay pointed at the ceiling.',
-  },
-  {
-    id: 'db_oh_ext', name: 'Dumbbell Overhead Triceps Extension', sets: 2, repsSpec: '12–20',
-    equipment: 'Dumbbell + bench', category: 'isolation', rest: '90 s', restSeconds: 90, rir: '0–1',
-    cues: 'Seated, one dumbbell in both hands. Full stretch at the bottom — that is the point of doing it overhead.',
-  },
+/** Role set-counts, session then exercise. Matches the plan's ROLES table. */
+const ROLE_SETS: number[][] = [
+  [3, 3, 3, 3, 3, 3], // Push A
+  [5, 2, 3, 3, 2, 3], // Pull A — the 5 is pull-up clusters
+  [3, 3, 3, 3, 3, 3], // Legs A
+  [3, 3, 3, 3, 3, 2], // Push B
+  [3, 2, 3, 3, 2, 3], // Pull B
+  [3, 3, 3, 3, 3, 3], // Legs B
 ];
 
-const PULL: Ex[] = [
-  {
-    id: 'pullup_cluster', name: 'Pull-up — clusters', sets: 5, repsSpec: '2–3',
-    fixedSets: true,
-    equipment: 'Pull-up bar', category: 'pullup', rest: '90 s', restSeconds: 90, rir: 'never to failure',
-    cues: 'Dead-hang start, chin over the bar, controlled on the way down. Stop each set well short of failure.',
-    emphasis: 'Five short sets beat four sets grinding to four — they add reps faster. Read the pull-up note below.',
-    progression: 'When 5×3 feels easy, go to 5×4. Retest a true max only in deload weeks.',
-  },
-  {
-    id: 'bb_row', name: 'Barbell Bent-Over Row', sets: 4, repsSpec: '6–10',
-    equipment: 'Barbell', category: 'row', rest: '2–3 min', restSeconds: 150, rir: '2',
-    cues: 'Torso around 45°, pull to the belly button.',
-    emphasis: 'This is the main back builder — load it seriously.',
-    progression: '+2.5 kg when all sets hit 10 at 2 RIR',
-  },
-  {
-    id: 'sa_db_row', name: 'Single-Arm Dumbbell Row', sets: 3, repsSpec: '10–15 / side',
-    perSide: true, leftFocus: true,
-    equipment: 'Dumbbell + bench', category: 'row', rest: '2 min', restSeconds: 120, rir: '1',
-    cues: 'Hand and knee on the bench. Left side first, and the right side gets the same reps — not more.',
-  },
-  {
-    id: 'db_pullover', name: 'Dumbbell Pullover', sets: 2, repsSpec: '12–15',
-    equipment: 'Dumbbell + bench', category: 'row', rest: '90 s', restSeconds: 90, rir: '1',
-    cues: 'Lying across or along the bench. Go only as deep as the shoulder allows without pinching — depth is not the goal here.',
-  },
-  {
-    id: 'rear_delt_flye', name: 'Rear-Delt Dumbbell Flye', sets: 3, repsSpec: '15–20',
-    equipment: 'Dumbbells + bench', category: 'isolation', rest: '90 s', restSeconds: 90, rir: '0–1',
-    cues: 'Chest down on the incline bench.',
-    emphasis: 'Rear delts are the cheapest shoulder insurance in the programme — do not skip them.',
-  },
-  {
-    id: 'ez_curl', name: 'EZ-Bar Curl', sets: 3, repsSpec: '8–12',
-    equipment: 'EZ bar', category: 'isolation', rest: '90 s', restSeconds: 90, rir: '1',
-    cues: 'Elbows pinned to the ribs. No swing — if the hips move, the weight is wrong.',
-  },
-  {
-    id: 'incline_db_curl', name: 'Incline Dumbbell Curl', sets: 2, repsSpec: '10–15',
-    equipment: 'Dumbbells + incline bench', category: 'isolation', rest: '90 s', restSeconds: 90, rir: '0–1',
-    leftFocus: true,
-    cues: 'Bench at about 45°, arms hanging straight down behind the torso. Left arm sets the reps.',
-    emphasis: 'Loads the biceps at full stretch — the position the EZ curl never reaches.',
-  },
-];
-
-const LEGS: Ex[] = [
-  {
-    id: 'back_squat', name: 'Back Squat', sets: 4, repsSpec: '5–8',
-    equipment: 'Barbell + rack', category: 'squat', rest: '2–3 min', restSeconds: 180, rir: '2–3',
-    cues: 'Safety pins set at your bottom position, every set, no exceptions when you are training alone.',
-    progression: '+5 kg when all sets hit 8 at 2 RIR',
-  },
-  {
-    id: 'rdl', name: 'Romanian Deadlift', sets: 3, repsSpec: '8–12',
-    equipment: 'Barbell', category: 'hinge', rest: '2–3 min', restSeconds: 150, rir: '2',
-    cues: 'Stop where the hamstring stretch runs out, not where the plates touch the floor.',
-    progression: '+5 kg when all sets hit 12 at 2 RIR',
-  },
-  {
-    id: 'bulgarian_split_squat', name: 'Bulgarian Split Squat', sets: 3, repsSpec: '8–12 / leg',
-    perSide: true, leftFocus: true,
-    equipment: 'Dumbbells + bench', category: 'lunge', rest: '90 s', restSeconds: 90, rir: '1–2',
-    cues: 'Rear foot on the bench, dumbbells at your sides.',
-    emphasis: 'Brutal, and the single best quad and glute builder you own without machines.',
-  },
-  {
-    id: 'standing_calf_raise', name: 'Standing Barbell Calf Raise', sets: 4, repsSpec: '12–20',
-    equipment: 'Barbell + rack', category: 'calf', rest: '90 s', restSeconds: 90, rir: '0–1',
-    cues: 'Bar in the rack, toes on a plate for a deeper stretch. Two-second pause at the bottom.',
-  },
-  {
-    id: 'hanging_leg_raise', name: 'Hanging Leg Raise', sets: 3, repsSpec: '10–15',
-    equipment: 'Pull-up bar', category: 'core', rest: '90 s', restSeconds: 90, rir: '1',
-    cues: 'If hanging bothers the shoulder, swap to a lying leg raise on the bench. Same job, no traction on the joint.',
-    regression: 'Lying leg raise or bench knee tuck',
-  },
-];
-
-const UPPER: Ex[] = [
-  {
-    id: 'incline_bb_press', name: 'Incline Barbell Press', sets: 4, repsSpec: '8–12',
-    equipment: 'Barbell + rack + bench', category: 'bench', rest: '2 min', restSeconds: 120, rir: '2',
-    cues: 'Bench at 30° in the rack.',
-    emphasis: 'Higher reps than Push day by design — this is the second dose, not a repeat of it.',
-  },
-  {
-    id: 'chest_supported_row', name: 'Chest-Supported Dumbbell Row', sets: 4, repsSpec: '10–15',
-    equipment: 'Dumbbells + incline bench', category: 'row', rest: '2 min', restSeconds: 120, rir: '1',
-    cues: 'Face-down on the incline bench.',
-    emphasis: 'The chest support takes the lower back out of it entirely, so you can push these hard.',
-  },
-  {
-    id: 'db_flye', name: 'Dumbbell Flye', sets: 2, repsSpec: '15–20',
-    equipment: 'Dumbbells + bench', category: 'isolation', rest: '90 s', restSeconds: 90, rir: '0–1',
-    cues: 'Slight incline, soft elbows, controlled. Go by stretch, not by depth.',
-  },
-  {
-    id: 'db_lateral_light', name: 'Dumbbell Lateral Raise', sets: 4, repsSpec: '15–25',
-    equipment: 'Dumbbells', category: 'isolation', rest: '90 s', restSeconds: 90, rir: '0–1',
-    cues: 'Strict, no swing.',
-    emphasis: 'Lighter than Push day, more reps — side delts recover fast and tolerate this frequency well.',
-  },
-  {
-    id: 'rear_delt_raise', name: 'Bent-Over Rear-Delt Raise', sets: 3, repsSpec: '15–25',
-    equipment: 'Dumbbells', category: 'isolation', rest: '90 s', restSeconds: 90, rir: '0–1',
-    cues: 'Hinge until the torso is near parallel, slight bend in the elbows, lead with the pinkies. Light — no swing.',
-    emphasis: 'Second rear-delt dose of the week, three days after Pull.',
-  },
-  {
-    id: 'db_hammer_curl', name: 'Dumbbell Hammer Curl', sets: 3, repsSpec: '10–15',
-    equipment: 'Dumbbells', category: 'isolation', rest: '90 s', restSeconds: 90, rir: '1',
-    cues: 'Neutral grip hits the brachialis, which is what actually pushes the bicep up.',
-  },
-  {
-    id: 'ez_oh_ext', name: 'EZ-Bar Overhead Triceps Extension', sets: 2, repsSpec: '12–20',
-    equipment: 'EZ bar + bench', category: 'isolation', rest: '90 s', restSeconds: 90, rir: '0–1',
-    cues: 'Seated with back support.',
-    emphasis: 'Last thing in the session — take it close.',
-  },
-];
-
-const LOWER: Ex[] = [
-  {
-    id: 'front_squat', name: 'Front Squat', sets: 3, repsSpec: '6–10',
-    equipment: 'Barbell + rack', category: 'squat', rest: '2–3 min', restSeconds: 150, rir: '2',
-    cues: 'Cross-arm grip is fine.',
-    emphasis: 'Different enough from Legs-day back squat to count as a second quad stimulus rather than a repeat.',
-    regression: 'Goblet squat with the heavier kettlebell, higher reps',
-  },
-  {
-    id: 'hip_thrust', name: 'Barbell Hip Thrust', sets: 4, repsSpec: '8–12',
-    equipment: 'Barbell + bench', category: 'hinge', rest: '2 min', restSeconds: 120, rir: '1–2',
-    cues: 'Shoulder blades on the bench edge, a folded towel under the bar. Pause a full second at the top of every rep.',
-    regression: 'Kettlebell swings 4×15, or single-leg glute bridges off the bench',
-  },
-  {
-    id: 'sl_rdl', name: 'Single-Leg Romanian Deadlift', sets: 3, repsSpec: '10–12 / leg',
-    perSide: true, leftFocus: true,
-    equipment: 'Kettlebell', category: 'hinge', rest: '90 s', restSeconds: 90, rir: '1–2',
-    cues: 'Kettlebell in the opposite hand. Left leg leads. Balance is part of the exercise — do not chase load here.',
-  },
-  {
-    id: 'goblet_walking_lunge', name: 'Kettlebell Goblet Walking Lunge', sets: 2, repsSpec: '10–12 / leg',
-    perSide: true,
-    equipment: 'Kettlebell', category: 'lunge', rest: '90 s', restSeconds: 90, rir: '1–2',
-    cues: 'Short garage? Reverse lunges in place work just as well. Same reps either way.',
-  },
-  {
-    id: 'sl_calf_raise', name: 'Single-Leg Dumbbell Calf Raise', sets: 4, repsSpec: '12–20 / leg',
-    perSide: true,
-    equipment: 'Dumbbell', category: 'calf', rest: '90 s', restSeconds: 90, rir: '0–1',
-    cues: 'Toes on a plate, dumbbell in the same-side hand, free hand on the rack for balance.',
-  },
-  {
-    id: 'suitcase_carry', name: 'Kettlebell Suitcase Carry', sets: 2, repsSpec: '40 m / side',
-    perSide: true, timed: true,
-    equipment: 'Kettlebell', category: 'core', rest: '90 s', restSeconds: 90, rir: 'hard but upright',
-    cues: 'One kettlebell, ribs down, do not lean.',
-    emphasis: 'Trains the obliques and the grip at once, and finishes the week honestly.',
-  },
-];
-
-interface DaySpec {
-  key: SessionKey;
-  label: string;
-  goal: string;
-  exercises: Ex[];
-}
-
-const DAY_SPECS: DaySpec[] = [
-  { key: 'push', label: 'Push', goal: 'Chest, shoulders and triceps — the heaviest pressing of the week.', exercises: PUSH },
-  { key: 'pull', label: 'Pull', goal: 'Back, rear delts and biceps. Pull-ups as clusters; rows carry the volume.', exercises: PULL },
-  { key: 'legs', label: 'Legs', goal: 'Quad-led, plus calves and core. Squat heavy, hinge second.', exercises: LEGS },
-  { key: 'upper', label: 'Upper', goal: 'Second dose for the upper body — lighter, higher rep, not a repeat of Push.', exercises: UPPER },
-  { key: 'lower', label: 'Lower + Core', goal: 'Hinge-led, unilateral work and carries. Posterior chain and single-leg control.', exercises: LOWER },
-];
-
-/**
- * The reps-in-reserve ladder, easiest first. Stepping an exercise down this
- * list is how a block gets HARDER without changing the exercise or the rep
- * range — which is the lever a 12-week block needs, because there is no
- * longer room to buy progression with weeks alone.
- */
-const RIR_LADDER = ['2–3', '2', '1–2', '1', '0–1'] as const;
-
-/**
- * Categories that never go below 1 rep in reserve, whatever the block steps
- * to. These are the loaded barbell lifts: grinding the last rep alone in a
- * garage with no spotter is how people get pinned under a bench.
- */
-const HEAVY_CATEGORIES = new Set(['squat', 'hinge', 'bench', 'press', 'row']);
-
-/** Shift a prescribed RIR `step` notches harder, respecting the floor. */
-const stepRir = (ex: Ex, step: number): string | undefined => {
-  if (step <= 0 || !ex.rir) return ex.rir;
-  const i = RIR_LADDER.indexOf(ex.rir as typeof RIR_LADDER[number]);
-  if (i === -1) return ex.rir; // "never to failure", "hard but upright" — untouched
-  const floor = HEAVY_CATEGORIES.has(ex.category)
-    ? RIR_LADDER.indexOf('1')
-    : RIR_LADDER.length - 1;
-  return RIR_LADDER[Math.min(i + step, floor)];
+const SESSION_INDEX: Record<SessionKey, number> = {
+  pushA: 0, pullA: 1, legsA: 2, pushB: 3, pullB: 4, legsB: 5,
 };
 
 /**
- * Build the five days for a block.
- *  - `extraSets`: how many of the day's LEADING exercises gain a set
- *    (Block A = 0, Block B = 1, Block C = 2). Exercises marked `fixedSets`
- *    are skipped and the increase passes to the next one down, so Pull day
- *    puts its extra sets on the rows rather than stacking pull-up clusters.
- *  - `rirStep`: how many notches harder than prescribed this block trains.
- *  - `deload`: cap every exercise at 2 sets and rewrite the RIR guidance.
+ * Working sets for one exercise. Week 1 and week 12 shrink everything except
+ * the pull-up clusters, which go to 4 and then 3. The reset cuts pair C
+ * (the last two exercises) to 2 sets. Otherwise the role count stands.
  */
-const buildDays = (opts: { extraSets: number; rirStep?: number; deload?: boolean }): ProgramDay[] =>
-  DAY_SPECS.map((spec) => ({
-    key: spec.key,
-    label: spec.label,
-    goal: opts.deload
-      ? `${spec.goal} Deload — 2 sets per exercise at ~60% of your last working load.`
-      : spec.goal,
-    exercises: ((): ProgramExercise[] => {
-      let remaining = opts.deload ? 0 : opts.extraSets;
-      return spec.exercises.map((ex): ProgramExercise => {
-        const gainsASet = remaining > 0 && !ex.fixedSets;
-        if (gainsASet) remaining -= 1;
-        return {
-          ...ex,
-          sets: opts.deload ? 2 : ex.sets + (gainsASet ? 1 : 0),
-          rir: opts.deload ? '4–5' : stepRir(ex, opts.rirStep ?? 0),
-          // In a working week the technique cue and its emphasis read as one
-          // line. In a DELOAD the emphasis is dropped entirely: "load it
-          // seriously" or "your heaviest press of the week" directly
-          // contradicts the 2-set, 4–5 RIR prescription printed immediately
-          // above it, which is exactly how the card ended up telling you to go
-          // hard and recover at once.
-          cues: opts.deload
-            ? [ex.cues, 'Deload — 2 sets at about 60% of your usual load, 4–5 reps left in the tank.']
-                .filter(Boolean).join(' ')
-            : [ex.cues, ex.emphasis].filter(Boolean).join(' '),
-          emphasis: undefined,
-        };
-      });
-    })(),
-  }));
+export const setsFor = (blockId: string, session: SessionKey, index: number): number => {
+  const base = ROLE_SETS[SESSION_INDEX[session]][index];
+  if (blockId === 'w1' || blockId === 'w12') {
+    return base === 5 ? (blockId === 'w1' ? 4 : 3) : Math.min(2, base);
+  }
+  if (blockId === 'b1' && index >= 4) return Math.min(2, base);
+  return base;
+};
+
+interface PairRest { seconds: number; label: string }
+
+/** Longer rest after each pair (A, B, C). The first move in the pair rests ~20 s. */
+const PAIR_REST: Record<string, [PairRest, PairRest, PairRest]> = {
+  w1: [
+    { seconds: 75, label: '60–90 s' },
+    { seconds: 75, label: '60–90 s' },
+    { seconds: 75, label: '60–90 s' },
+  ],
+  b1: [
+    { seconds: 90, label: '75–90 s' },
+    { seconds: 90, label: '75–90 s' },
+    { seconds: 60, label: '60 s' },
+  ],
+  b2: [
+    { seconds: 90, label: '75–90 s' },
+    { seconds: 90, label: '75–90 s' },
+    { seconds: 90, label: '75–90 s' },
+  ],
+  b3: [
+    { seconds: 60, label: '60 s' },
+    { seconds: 60, label: '60 s' },
+    { seconds: 60, label: '60 s' },
+  ],
+  b4: [
+    { seconds: 90, label: '90 s' },
+    { seconds: 75, label: '60–75 s' },
+    { seconds: 75, label: '60–75 s' },
+  ],
+  b5: [
+    { seconds: 75, label: '75 s' },
+    { seconds: 75, label: '75 s' },
+    { seconds: 75, label: '75 s' },
+  ],
+  w12: [
+    { seconds: 75, label: '60–90 s' },
+    { seconds: 75, label: '60–90 s' },
+    { seconds: 75, label: '60–90 s' },
+  ],
+};
+
+type RirMode = 'easy3' | 'twoThree' | 'two' | 'hard' | 'peak' | 'deload';
+
+const isPress = (category: ExerciseCategory, flags: string): boolean =>
+  flags.includes('p') || category === 'press' || category === 'bench';
+
+const rirFor = (mode: RirMode, category: ExerciseCategory, flags: string): string | undefined => {
+  if (category === 'conditioning') return undefined;
+  if (category === 'pullup') return 'never to failure';
+  if (mode === 'deload') return '4';
+  if (mode === 'easy3') return '3';
+  if (mode === 'twoThree') return '2–3';
+  if (mode === 'two') return '2';
+  if (mode === 'hard') return isPress(category, flags) ? '2' : '1–2';
+  // peak
+  if (isPress(category, flags)) return '2';
+  if (category === 'isolation' || category === 'calf') return '0–1';
+  return '1–2';
+};
+
+const PAIR_LABELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+
+const LEFT_CUE = 'Left side first. The right side repeats those reps and does not do more.';
+
+const PROGRESS =
+  'Hold the weight until every set hits the top of the range, then add about 2–2.5 kg.';
+const PULLUP_PROGRESS =
+  'Add a rep per cluster only after two sessions where every cluster was 3 clean reps. Never to failure.';
+
+const RETEST: Partial<Record<SessionKey, string>> = {
+  pushA: 'Week 2 weight, stop at 1 rep in reserve.',
+  pullA: 'Stop one rep short of failure on the last cluster.',
+  legsA: 'Week 2 weight, left leg first, stop at 1 rep in reserve.',
+  pushB: 'Week 2 weight, stop at 1 rep in reserve.',
+  pullB: 'Week 2 weight, left arm first, stop at 1 rep in reserve.',
+  legsB: 'Week 2 weight, stop at 1 rep in reserve, then waist and weight on the scale.',
+};
+
+const buildRow = (
+  row: ExRow,
+  index: number,
+  session: SessionKey,
+  setsId: string,
+  restId: string,
+  mode: RirMode,
+): ProgramExercise => {
+  const [id, name, repsSpec, category, equipment, flags, note] = row;
+  const sets = setsFor(setsId, session, index);
+  const pairIndex = Math.floor(index / 2) as 0 | 1 | 2;
+  const second = index % 2 === 1;
+  const pullup = category === 'pullup';
+  const long = PAIR_REST[restId][pairIndex];
+  const restSeconds = pullup ? 25 : second ? long.seconds : 20;
+  const rest = pullup ? '20–30 s' : second ? long.label : '20 s';
+  const anchor = flags.includes('a');
+  const unilateral = flags.includes('u');
+  const cues = [note, unilateral ? LEFT_CUE : '']
+    .filter(Boolean)
+    .join(' ');
+  const deloadCues = mode === 'deload'
+    ? `Deload — ${sets} easy ${sets === 1 ? 'set' : 'sets'}, about 4 reps in reserve.${
+      anchor && RETEST[session] ? ` Last set: ${RETEST[session]}` : ''}`
+    : '';
+  return {
+    id,
+    name,
+    sets,
+    repsSpec,
+    equipment,
+    category,
+    rest,
+    restSeconds,
+    rir: rirFor(mode, category, flags),
+    pair: PAIR_LABELS[index],
+    anchor: anchor || undefined,
+    perSide: unilateral || undefined,
+    leftFocus: unilateral || undefined,
+    timed: flags.includes('t') || undefined,
+    fixedSets: pullup || undefined,
+    cues: [cues, deloadCues].filter(Boolean).join(' ') || undefined,
+    progression: mode === 'deload'
+      ? undefined
+      : pullup ? PULLUP_PROGRESS : anchor ? PROGRESS : undefined,
+  };
+};
+
+const buildFinisher = (
+  session: SessionKey,
+  text: string,
+  setsId: string,
+  mode: RirMode,
+): ProgramExercise => {
+  const deload = mode === 'deload';
+  const protocol = deload
+    ? 'At most 4 minutes. Swings or a carry, and stop while it still feels easy.'
+    : text;
+  return {
+    id: `fin_${setsId}_${session}`,
+    name: 'Finisher',
+    sets: 1,
+    repsSpec: 'as written',
+    equipment: 'Kettlebell',
+    category: 'conditioning',
+    rest: '60 s',
+    restSeconds: 60,
+    pair: 'Finisher',
+    cues: deload
+      ? `${protocol} Deload — 1 easy set, stop well before you are tired.`
+      : protocol,
+  };
+};
+
+const buildSession = (
+  raw: RawSession,
+  setsId: string,
+  restId: string,
+  mode: RirMode,
+  label?: string,
+): ProgramDay => {
+  if (raw.exercises.length !== 6) {
+    throw new Error(`${raw.key} in ${setsId} has ${raw.exercises.length} exercises, expected 6`);
+  }
+  const ids = raw.exercises.map((r) => r[0]);
+  if (new Set(ids).size !== ids.length) {
+    throw new Error(`Duplicate exercise id in ${raw.key} / ${setsId}`);
+  }
+  return {
+    key: raw.key,
+    label: label ?? SESSION_LABELS[raw.key],
+    goal: mode === 'deload'
+      ? `${GOAL[raw.key]} Deload — easy sets, and retest the anchor on its last set.`
+      : GOAL[raw.key],
+    warmup: WARMUP_FOR[raw.key],
+    exercises: [
+      ...raw.exercises.map((row, i) => buildRow(row, i, raw.key, setsId, restId, mode)),
+      buildFinisher(raw.key, raw.finisher, setsId, mode),
+    ],
+  };
+};
+
+const orderDays = (days: ProgramDay[]): ProgramDay[] =>
+  SESSION_KEYS.map((key) => {
+    const day = days.find((d) => d.key === key);
+    if (!day) throw new Error(`Missing session ${key}`);
+    return day;
+  });
+
+/** Day 1 baseline. Eleven single test sets. Replaces Push A in week 1 only. */
+const baselineDay = (): ProgramDay => {
+  const test = (
+    id: string, name: string, repsSpec: string, category: ExerciseCategory,
+    equipment: string, flags: string, note: string, rir: string,
+  ): ProgramExercise => ({
+    id,
+    name,
+    sets: 1,
+    repsSpec,
+    equipment,
+    category,
+    rest: '2 min',
+    restSeconds: 120,
+    rir,
+    pair: 'Test',
+    perSide: flags.includes('u') || undefined,
+    leftFocus: flags.includes('u') || undefined,
+    timed: flags.includes('t') || undefined,
+    fixedSets: category === 'pullup' || undefined,
+    cues: [note, flags.includes('u') ? LEFT_CUE : ''].filter(Boolean).join(' '),
+  });
+  return {
+    key: 'pushA',
+    label: 'Baseline test',
+    goal: 'Replaces Push A this Monday. One test set per lift, 8–12 clean reps with 1–2 left, no grinding. About 45 minutes. Log weight, reps and RIR.',
+    warmup: [
+      'Easy bike or brisk walk, 2 minutes',
+      '10 bodyweight squats, 8 glute bridges, 10 arm circles each way',
+      '10 light lateral raises, 5 light push-ups, 6 light swings',
+      'Then 2–3 ramp sets of 5–8 before each test set',
+    ],
+    exercises: [
+      test('pullup_cluster', 'Pull-up', 'max clean reps', 'pullup', 'Pull-up bar', '', 'Bodyweight, one set. Stop when a rep gets sloppy. Your max is about 4.', 'stop when sloppy'),
+      test('incline_db_press', 'Incline DB press', '8–12', 'bench', 'Dumbbells + bench', 'p', 'Bench at 30–45°. One pair. Stop with 1–2 reps in reserve.', '1–2'),
+      test('db_floor_press', 'Floor press, DBs', '8–12', 'bench', 'Dumbbells', 'p', 'Safer alone than a flat bench press: you can drop the bells beside you.', '1–2'),
+      test('seated_db_press', 'Seated neutral-grip DB press', '8–12', 'press', 'Dumbbells + bench', 'p', 'Back supported, no arching.', '1–2'),
+      test('sa_db_row', 'One-arm DB row', '8–12 per arm', 'row', 'Dumbbell + bench', 'u', 'Left arm first. The right matches.', '1–2'),
+      test('db_rdl', 'DB Romanian deadlift', '8–12', 'hinge', 'Dumbbells', '', 'A pair of dumbbells, flat back.', '1–2'),
+      test('bulgarian_split_squat', 'Bulgarian split squat', '8–12 per leg', 'lunge', 'Dumbbells + bench', 'u', 'Rear foot on the bench, dumbbells in both hands.', '1–2'),
+      test('goblet_squat', 'Goblet squat', '8–12', 'squat', 'Dumbbell', '', 'One dumbbell held at the chest.', '1–2'),
+      test('db_curl', 'Standing DB curl', '8–12', 'isolation', 'Dumbbells', '', 'Both arms, no swinging.', '1–2'),
+      test('db_lateral', 'Standing lateral raise', '8–12', 'isolation', 'Dumbbells', '', 'Light dumbbells. Stop at shoulder height.', '1–2'),
+      test('kb_swing', 'KB swing, 10 kg', '20 or 60 s', 'hinge', 'Kettlebell', 't', 'Two hands. Max clean reps in 60 seconds, or one set of 20 to check form. Not a strength test.', 'form check'),
+    ],
+  };
+};
+
+const phase = (
+  n: number,
+  weeks: number[],
+  label: string,
+  focus: string,
+  days: ProgramDay[],
+  deload = false,
+): ProgramPhase => ({ phase: n, weeks, label, focus, deload: deload || undefined, days: orderDays(days) });
+
+const from = (sessions: RawSession[], setsId: string, restId: string, mode: RirMode): ProgramDay[] =>
+  sessions.map((s) => buildSession(s, setsId, restId, mode));
 
 export const PHASES: ProgramPhase[] = [
-  {
-    phase: 1,
-    weeks: [1, 2, 3, 4, 5],
-    label: 'Block A — Accumulate (Weeks 1–5)',
-    focus:
-      'Weeks of 14 Sep – 12 Oct. Start at the bottom of every rep range and add one rep per set ' +
-      'per week. Train at the reps in reserve printed on each exercise — this block is about ' +
-      'building the loads you will push in Blocks B and C, so resist going early.',
-    days: buildDays({ extraSets: 0 }),
-  },
-  {
-    phase: 2,
-    weeks: [6],
-    label: 'Week 6 — Deload',
-    deload: true,
-    focus:
-      'Week of 19 Oct. Same exercises, 2 sets each, 60% of your week-5 loads, 4–5 reps in ' +
-      'reserve. The only deload before the finish, so take it properly. Retest your max pull-up ' +
-      'at the end of the week.',
-    days: buildDays({ extraSets: 0, deload: true }),
-  },
-  {
-    phase: 3,
-    weeks: [7, 8, 9],
-    label: 'Block B — Build (Weeks 7–9)',
-    focus:
-      'Weeks of 26 Oct – 9 Nov. One extra set on the first exercise of each day, and everything ' +
-      'moves one notch harder — where Block A said 2–3 reps in reserve, this block says 2. ' +
-      'Loads restart 5% below your week-5 top set and climb past it inside three weeks.',
-    days: buildDays({ extraSets: 1, rirStep: 1 }),
-  },
-  {
-    phase: 4,
-    weeks: [10, 11],
-    label: 'Block C — Peak (Weeks 10–11)',
-    focus:
-      'Weeks of 16 Nov – 23 Nov. Extra set on the second exercise too, and another notch of ' +
-      'effort: isolation work finishes at 0–1 reps in reserve, heavy barbell lifts stop at 1 and ' +
-      'go no further. Highest volume and highest effort of the block, and only two weeks of it — ' +
-      'that is the trade for finishing in December.',
-    days: buildDays({ extraSets: 2, rirStep: 2 }),
-  },
-  {
-    phase: 5,
-    weeks: [12],
-    label: 'Week 12 — Deload & retest',
-    deload: true,
-    focus:
-      'Week of 30 Nov, finishing Sunday 6 December. Two sets per exercise at 60%. Then retest a ' +
-      'heavy set of five on bench, squat and row, and your max pull-up. Those numbers are the ' +
-      'starting loads for whatever comes after Christmas.',
-    days: buildDays({ extraSets: 2, deload: true }),
-  },
+  phase(1, [1], 'Week 1 — Foundations',
+    'Mon 14 – Sun 20 Dec. Two sets, 3 reps in reserve, and learn the bell. Monday is the baseline test, not Push A. Pull-ups are 4 clusters of 2.',
+    [baselineDay(), ...from(WEEK1_SESSIONS, 'w1', 'w1', 'easy3')]),
+  phase(2, [2], 'Week 2 — Reset',
+    'Mon 21 – Sun 27 Dec. Three sets on pairs A and B, two on pair C. Pull-ups are 5 clusters. Leave 2–3 reps in reserve. Log the six anchors.',
+    from(RESET_SESSIONS, 'b1', 'b1', 'twoThree')),
+  phase(3, [3], 'Week 3 — Reset',
+    'Mon 28 Dec – Sun 3 Jan. Same sessions as week 2, now at 2 reps in reserve. Still no extra sets.',
+    from(RESET_SESSIONS, 'b1', 'b1', 'two')),
+  phase(4, [4, 5], 'Weeks 4–5 — Tempo',
+    'Mon 4 – Sun 17 Jan. Three sets, 2 reps in reserve. Slow 3-second lowerings and pauses. Keep the week-2 weights if the tempo makes them hard. Add reps first, load second.',
+    from(TEMPO_SESSIONS, 'b2', 'b2', 'two')),
+  phase(5, [6, 7], 'Weeks 6–7 — Single-limb',
+    'Mon 18 – Sun 31 Jan. Three sets, 2 reps in reserve, 60 seconds after every pair. More single-arm and single-leg work. Left side first. If the same reps survive the shorter rest, add about 2–2.5 kg.',
+    from(UNILATERAL_SESSIONS, 'b3', 'b3', 'two')),
+  phase(6, [8, 9], 'Weeks 8–9 — Intensify',
+    'Mon 1 – Sun 14 Feb. Heavier dumbbells, 6–10 on the big lifts. Leave 1–2 reps, but presses stay at 2. A mechanical drop set is for the last set of lateral raises, curls and triceps only — never for presses or pull-up clusters.',
+    from(INTENSIFY_SESSIONS, 'b4', 'b4', 'hard')),
+  phase(7, [10, 11], 'Weeks 10–11 — Peak',
+    'Mon 15 – Sun 28 Feb. New angles and harder finishers. Leave 1–2 reps. Presses stay at 2. Isolation may touch 0–1. Try to beat your tempo-block reps at the same weights. If a lift stalls two sessions in a row, keep the weight and cut the rest by 15 seconds.',
+    from(PEAK_SESSIONS, 'b5', 'b5', 'peak')),
+  phase(8, [12], 'Week 12 — Deload & retest',
+    'Mon 1 – Sun 7 Mar. The tempo sessions again, at two sets (pull-ups 3 clusters), about 4 reps in reserve, and no finisher beyond 4 easy minutes. On the last set of each anchor use your week-2 weight and stop at 1 rep in reserve.',
+    from(TEMPO_SESSIONS, 'w12', 'w12', 'deload'),
+    true),
 ];
 
-/** Deload weeks run at ~60% — their loads are not "last week's numbers". */
+/** Deload weeks are not “last week’s numbers” for Fill from last. */
 export const isDeloadWeek = (weekNum: number): boolean =>
   PHASES.some((ph) => ph.deload && ph.weeks.includes(weekNum));
 

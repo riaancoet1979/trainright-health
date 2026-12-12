@@ -50,7 +50,7 @@ describe('weeklyReview', () => {
     td.logs['2026-06-15'] = { dayKey: 'mon', weekNum: 2, phase: 2, completed: true, notes: '', exercises: {} };
     saveTrainingData(td);
     const r = weeklyReview(MON);
-    expect(r.sessionsPlanned).toBe(5);
+    expect(r.sessionsPlanned).toBe(6);
     expect(r.sessionsCompleted).toBe(1);
     expect(r.recommendations.some((x) => x.text.includes('consistency'))).toBe(true);
   });
@@ -78,24 +78,24 @@ describe('weeklyReview', () => {
 
   it('recommends progression when an exercise hits top reps twice', () => {
     const td = getTrainingData();
-    // back_squat in Block A: 4 sets × 5–8 → top of range is 8
-    const sets = Array.from({ length: 4 }, () => ({ weight: '80', reps: '8', done: true }));
-    td.logs['2026-06-17'] = { dayKey: 'legs', weekNum: 2, phase: 1, completed: true, notes: '', exercises: { back_squat: { sets } } };
-    td.logs['2026-06-10'] = { dayKey: 'legs', weekNum: 1, phase: 1, completed: true, notes: '', exercises: { back_squat: { sets } } };
+    // Bulgarian split squat in the reset: 3 sets × 8–12 → top of range is 12
+    const sets = Array.from({ length: 3 }, () => ({ weight: '16', reps: '12', done: true }));
+    td.logs['2026-06-17'] = { dayKey: 'legsA', weekNum: 2, phase: 2, completed: true, notes: '', exercises: { bulgarian_split_squat: { sets } } };
+    td.logs['2026-06-10'] = { dayKey: 'legsA', weekNum: 1, phase: 1, completed: true, notes: '', exercises: { bulgarian_split_squat: { sets } } };
     saveTrainingData(td);
     const r = weeklyReview(MON);
-    const rec = r.exerciseRecs.find((x) => x.exerciseName.includes('Back Squat'));
+    const rec = r.exerciseRecs.find((x) => x.exerciseName.includes('Bulgarian'));
     expect(rec).toBeDefined();
     expect(rec?.action).toBe('progress');
   });
 
   it('does not recommend progression on a single top-range session', () => {
     const td = getTrainingData();
-    const sets = Array.from({ length: 4 }, () => ({ weight: '80', reps: '8', done: true }));
-    td.logs['2026-06-17'] = { dayKey: 'legs', weekNum: 2, phase: 1, completed: true, notes: '', exercises: { back_squat: { sets } } };
+    const sets = Array.from({ length: 3 }, () => ({ weight: '16', reps: '12', done: true }));
+    td.logs['2026-06-17'] = { dayKey: 'legsA', weekNum: 2, phase: 2, completed: true, notes: '', exercises: { bulgarian_split_squat: { sets } } };
     saveTrainingData(td);
     const r = weeklyReview(MON);
-    expect(r.exerciseRecs.find((x) => x.exerciseName.includes('Back Squat'))).toBeUndefined();
+    expect(r.exerciseRecs.find((x) => x.exerciseName.includes('Bulgarian'))).toBeUndefined();
   });
 
   it('flags low average protein across the week', () => {
@@ -106,8 +106,21 @@ describe('weeklyReview', () => {
     expect(r.recommendations.some((x) => x.text.includes('Average protein'))).toBe(true);
   });
 
+  it('counts a completed Garage Block session that falls before this block', () => {
+    setProgramStartDate('2026-12-14');
+    const td = getTrainingData();
+    td.logs['2026-09-14'] = {
+      dayKey: 'push', weekNum: 1, phase: 1, completed: true, notes: '',
+      exercises: { bb_bench: { sets: [{ weight: '80', reps: '6', done: true }] } },
+    };
+    saveTrainingData(td);
+    const r = weeklyReview('2026-09-14');
+    expect(r.sessionsCompleted).toBe(1);
+    expect(r.sessionsPlanned).toBeGreaterThanOrEqual(1);
+  });
+
   it('keeps the exercise-ID alias mechanism for renamed movements', () => {
-    // Garage Block 12 declares no aliases of its own, but the mechanism is
+    // The alias map is what lets a renamed movement keep its history, so it
     // what lets history survive an exercise being renamed or replaced, so it
     // is retained and pinned here rather than quietly deleted.
     expect(EXERCISE_ID_ALIASES).toBeDefined();

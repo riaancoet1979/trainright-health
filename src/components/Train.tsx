@@ -8,11 +8,12 @@ import {
   getLastExerciseLog, getLastExerciseNote, setProgramStartDate, getTrainingData, addBodyMetric,
   latestBodyweight, getTargetsForDate, dateKey, getDayKeyForDate,
   getNextRotationDayKey, getSpacingGuards, DAY_KEY_TO_LETTER, getWeekNum, isSetLogged,
+  historicalLoggedExercises,
 } from '../utils/training';
 import type { LoggedSet } from '../types/training';
 import {
   WARMUP, SESSION_NOTE, PROGRAM_NAME, PHASES, getPhaseForWeek, RECOMMENDED_START,
-  PROGRAM_NOTES, WEEKLY_VOLUME, VOLUME_NOTE, SWAPS,
+  PROGRAM_NOTES, WEEKLY_VOLUME, VOLUME_NOTE, SWAPS, LEGACY_DAY_LABELS,
 } from '../data/program';
 import { suggestReadiness, lastSyncLabel, isHealthDataStale } from '../utils/health';
 import useRestTimer from '../hooks/useRestTimer';
@@ -71,12 +72,11 @@ const Train = ({ selectedDate, onUpdate }: TrainProps) => {
           <Dumbbell className="w-6 h-6" /> {PROGRAM_NAME}
         </h2>
         <p className="text-gray-600 dark:text-gray-300 mb-4">
-          12-week hypertrophy block, built backwards from its finish. 5
-          days/week — Push, Pull, Legs, Upper, Lower — with every muscle
-          trained twice. Three accumulation blocks and two deloads (weeks 6
-          and 12). Start Monday 14 September 2026 and the last week is the
-          week of 30 November, closing Sunday 6 December. The date snaps to
-          that week's Monday.
+          12-week kettlebell and dumbbell block. Six days a week — Push, Pull
+          and Legs, each twice — about 40 minutes, Sunday off. Week 1 Monday
+          is a baseline test, then the exercises change every two weeks.
+          Start Monday 14 December 2026 and the block closes Sunday 7 March
+          2027. The date snaps to that week’s Monday.
         </p>
         <div className="flex gap-3 items-center">
           <input
@@ -175,6 +175,10 @@ const Train = ({ selectedDate, onUpdate }: TrainProps) => {
           intro="Want to train today instead? Pick a workout — it logs against today's date."
         />
 
+        <HistoricalLogCard
+          entries={historicalLoggedExercises(log, new Set())}
+          dayKey={log?.dayKey}
+        />
         <BodyweightCard key={key} bw={bw} date={key} onSaved={refresh} />
         <ProgramNotesCard />
       </div>
@@ -185,6 +189,11 @@ const Train = ({ selectedDate, onUpdate }: TrainProps) => {
   // consecutive day, ≥4 sessions in last 7 days. Computed from the planned
   // session (override-aware via session.day.key).
   const spacingGuards = getSpacingGuards(selectedDate, session.day.key);
+  const scheduledLabel = !naturalDayKey
+    ? 'Rest'
+    : (getPhaseForWeek(session.weekNum).days.find((d) => d.key === naturalDayKey)?.label
+      ?? LEGACY_DAY_LABELS[naturalDayKey]
+      ?? naturalDayKey);
 
   // H-03: gate exercises by their prerequisite (e.g. strict pull-up needs band
   // pull-up at top of range × 2). gated[] preserves all original entries; any
@@ -373,8 +382,8 @@ const Train = ({ selectedDate, onUpdate }: TrainProps) => {
         {isOverridden && (
           <div className="mt-3 text-xs rounded-lg px-3 py-2 bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
             <span>
-              Override active — running <strong>{dayKeyOverride?.toUpperCase()}</strong>'s
-              workout. Scheduled today: <strong>{naturalDayKey ? naturalDayKey.toUpperCase() : 'REST'}</strong>.
+              Override active — running <strong>{session.day.label}</strong>’s
+              workout. Scheduled today: <strong>{scheduledLabel}</strong>.
             </span>
             <button
               onClick={clearDayOverride}
@@ -409,7 +418,7 @@ const Train = ({ selectedDate, onUpdate }: TrainProps) => {
         <h3 className="font-bold text-gray-900 dark:text-white mb-2">Warm-up</h3>
         <p className="text-sm text-gray-600 dark:text-gray-300 mb-2">{SESSION_NOTE}</p>
         <ul className="text-sm text-gray-700 dark:text-gray-300 list-disc ml-5 space-y-0.5">
-          {WARMUP.map((w) => <li key={w}>{w}</li>)}
+          {(session.day.warmup ?? WARMUP).map((w) => <li key={w}>{w}</li>)}
         </ul>
       </div>
 
@@ -461,7 +470,11 @@ const Train = ({ selectedDate, onUpdate }: TrainProps) => {
               <div className="flex justify-between items-start flex-wrap gap-1">
                 <div>
                   <h3 className="font-bold text-gray-900 dark:text-white">
+                    {ex.pair && (
+                      <span className="mr-2 text-xs font-bold uppercase tracking-wide text-primary-600 dark:text-primary-400">{ex.pair}</span>
+                    )}
                     {ex.name}
+                    {ex.anchor && <span className="ml-2 text-xs font-semibold text-amber-600">anchor</span>}
                     {ex.painFreeOnly && <span className="ml-2 text-xs font-semibold text-amber-600">pain-free only</span>}
                     {ex.leftFocus && <span className="ml-2 text-xs font-semibold text-blue-500">left focus</span>}
                     {'prerequisiteUnmet' in ex && ex.prerequisiteUnmet && (
@@ -573,6 +586,11 @@ const Train = ({ selectedDate, onUpdate }: TrainProps) => {
           </ul>
         </div>
       )}
+
+      <HistoricalLogCard
+        entries={historicalLoggedExercises(log, new Set(session.day.exercises.map((e) => e.id)))}
+        dayKey={log?.dayKey}
+      />
 
       {/* Notes */}
       <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow">
@@ -687,6 +705,41 @@ const ExerciseNote = ({ exId, initial, lastNote, onSave }: ExerciseNoteProps) =>
           {lastNote.date}: “{lastNote.note}”
         </div>
       )}
+    </div>
+  );
+};
+
+// ─── Sets from a previous programme ──────────────────────────────────────────
+//
+// Opening an old date must still show the sets that were logged, even when
+// those exercises are no longer in the active session or the day is now rest.
+
+const HistoricalLogCard = ({
+  entries,
+  dayKey,
+}: {
+  entries: { id: string; name: string; sets: { weight: string; reps: string; rir?: string }[] }[];
+  dayKey?: string;
+}) => {
+  if (entries.length === 0) return null;
+  const from = dayKey ? LEGACY_DAY_LABELS[dayKey] : undefined;
+  return (
+    <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow" data-testid="historical-log">
+      <h3 className="font-bold text-gray-900 dark:text-white mb-1">Previously logged</h3>
+      <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+        {from ? `${from}. ` : ''}
+        These sets stay in your history. They are not part of the current session.
+      </p>
+      <ul className="space-y-2">
+        {entries.map((ex) => (
+          <li key={ex.id} className="text-sm">
+            <div className="font-medium text-gray-800 dark:text-gray-200">{ex.name}</div>
+            <div className="text-gray-600 dark:text-gray-300">
+              {ex.sets.map((s) => `${s.weight || 'BW'}×${s.reps || '?'}${s.rir ? ` @${s.rir}` : ''}`).join(', ')}
+            </div>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 };
@@ -818,7 +871,7 @@ const DayPickerCard = ({ date, currentKey, naturalKey, suggestedKey, onPick, onR
         )}
       </div>
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">{intro}</p>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
         {days.map(d => {
           const isCurrent = d.key === currentKey;
           const isNatural = d.key === naturalKey;
@@ -957,13 +1010,12 @@ const NextSessionPreviewCard = ({ date, dayKey }: NextSessionPreviewProps) => {
 // stored in localStorage so it doesn't reappear after a reload. The key is
 // versioned (v2) so future programming-change rollouts can re-show the banner
 // by bumping the suffix.
-const COACH_NOTES_KEY = 'health_coach_notes_v4_dismissed';
+const COACH_NOTES_KEY = 'health_coach_notes_v5_dismissed';
 
 const CoachNotesBanner = () => {
-  const [dismissed, setDismissed] = useState(false);
-  useEffect(() => {
-    setDismissed(localStorage.getItem(COACH_NOTES_KEY) === '1');
-  }, []);
+  const [dismissed, setDismissed] = useState(
+    () => localStorage.getItem(COACH_NOTES_KEY) === '1',
+  );
   if (dismissed) return null;
   const dismiss = () => {
     localStorage.setItem(COACH_NOTES_KEY, '1');
@@ -976,12 +1028,12 @@ const CoachNotesBanner = () => {
         <div className="flex-1">
           <div className="font-semibold mb-1">Coach notes — {PROGRAM_NAME}</div>
           <ul className="list-disc ml-4 space-y-0.5 text-[13px]">
-            <li>Five sessions rotate <strong>Push → Pull → Legs → Upper → Lower</strong>, not by weekday. The picker highlights what's next.</li>
-            <li>Every muscle twice a week. Rest days sit after Legs and after Lower — that spacing is the plan, not a gap.</li>
-            <li>Log <strong>weight × reps × RIR</strong> for every set. Double progression is guesswork without last week's numbers.</li>
-            <li>Ticking a set starts that exercise's own rest timer. Nothing past 90 s adds growth on isolation work.</li>
-            <li>Pull-ups are clusters — <strong>never to failure</strong> inside a block. Retest a max in weeks 6 and 12.</li>
-            <li>Protein 210 g daily, including rest days — carbs are the only thing that moves.</li>
+            <li>Six sessions rotate <strong>Push A → Pull A → Legs A → Push B → Pull B → Legs B</strong>. Sunday is the rest day. The picker highlights what’s next.</li>
+            <li>Pairs A, B and C, then a finisher. About 40 minutes. If you run late, cut the finisher first.</li>
+            <li>Log <strong>weight × reps × RIR</strong> on every set. The six anchors are how you see progress.</li>
+            <li>Ticking a set starts that exercise’s own rest timer — about 20 seconds inside a pair, then the longer rest.</li>
+            <li>Pull-ups are clusters — <strong>never to failure</strong>. Left side first on anything single-arm or single-leg.</li>
+            <li>Sunday is a rest day for nutrition too. Protein stays put — carbs are what moves.</li>
           </ul>
         </div>
         <button

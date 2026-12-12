@@ -1,199 +1,116 @@
-# Garage Block 12 — Riaan's Programme & Nutrition Plan
-**Built:** 2026-09-10 · **Restructured:** 2026-09-16 (16 weeks → 12, calendar-anchored)
-**Replaces:** Calisthenics Foundation 16 (2026-06-05)
-**Runs:** Mon 14 September 2026 → Sun 6 December 2026
-**App:** TrainRight Health (this folder) — the programme below is encoded in `src/data/program.ts`.
+# KB & DB 12 — Riaan's Programme & Nutrition Plan
+**Built:** 2026-12-12
+**Replaces:** Garage Block 12 (14 Sep – 6 Dec 2026)
+**Runs:** Mon 14 December 2026 → Sun 7 March 2027
+**App:** TrainRight Health — the programme below is encoded in `src/data/program.ts` (session tables in `src/data/kbDbSessions.ts`).
 
 ---
 
-## Why twelve weeks, not sixteen
-
-The block is anchored to a **finish date**, not to "sixteen weeks from whenever
-you press start". The last week had to be the first week of December 2026.
-Starting Monday **14 September** puts week 12 on the week of Monday
-**30 November**, closing Sunday **6 December**.
-
-Four fewer weeks are paid for by compressing the progression rather than
-cutting the end off it:
-
-- **One mid-block deload instead of two.** Week 6 only. Twelve weeks does not
-  justify two full down-weeks, and the second one used to cost a week of work
-  right before the peak.
-- **Blocks B and C are shorter** — three weeks and two, against five and three.
-- **Every block now steps effort as well as volume.** Previously only the set
-  count moved and RIR was described in prose; now the prescription itself
-  steps one notch down the RIR ladder per block (`rirStep` in
-  `src/data/program.ts`). Block A trains at the printed RIR, Block B one notch
-  harder, Block C one harder again.
-- **Peak volume is unchanged** — the old week 13–15 loading. It is simply
-  reached in week 10 instead of week 13.
-
-Two hard floors survive the compression:
-
-- **Heavy barbell lifts never go below 1 RIR**, whatever the block steps to
-  (`HEAVY_CATEGORIES`). Squat, bench, overhead press, row and RDL. He trains
-  alone with no spotter.
-- **Pull-up clusters never gain a set** (`fixedSets: true`). At a four-rep max
-  the cluster count is the prescription, not a volume dial — progression there
-  is reps, 5×2 → 5×3 → 5×4. A block's extra set passes down to the next
-  eligible exercise, so Pull day puts it on the rows.
-
-`PROGRAM_WEEKS`, `RECOMMENDED_START` and `PROGRAM_FINISH` are exported from
-`src/data/program.ts` and are the single source of truth — the engine, the
-Train tab and the Settings summary all read them rather than hard-coding a
-number, which is how the old `16` ended up in five separate places.
-
-## What changed from the calisthenics block
-
-The previous programme was a 4-day calisthenics block built around a left
-shoulder at 7/10 on overhead and hanging work. That constraint has been
-professionally assessed and resolved, so the shoulder-specific scaffolding
-(no-overhead rule, feet-supported hanging progression, pain-gated exercises)
-is gone. The daily pain slider and readiness gating remain in the app for
-general use, but no exercise is flagged `painFreeOnly` any more.
-
-The old split also trained each muscle **once** a week. The 2025 Pelland et al.
-dose-response meta-regression (67 studies, 2,058 participants) found weekly
-**set volume** drives hypertrophy with ~100% posterior probability, while
-frequency showed effects "compatible with negligible" once volume was equated.
-But Remmert et al. found a per-session ceiling at roughly **11 fractional sets**
-— past that, extra sets in the same workout stop adding growth. On a
-once-a-week split that session ceiling becomes the weekly ceiling. Hence five
-days, every muscle twice.
-
-## Profile
-- 5 training days/week, 45–60 minutes each
-- Equipment: adjustable bench (incline + flat), squat/bench rack, pull-up bar,
-  barbell + plates, EZ bar + plates, assorted dumbbells, 2 kettlebells
-- **No dips** — not in the programme anywhere
-- **Pull-ups bodyweight only**, ~4 rep max — programmed as clusters
-- Unilateral work leads with the **left** side; the right matches, never exceeds
-
 ## The split
 
-| Day | Session | Focus | Sets |
+Six days, about 40 minutes, Sunday off. Push, pull and legs, each twice. Sessions are three superset pairs plus a finisher.
+
+| Day | Session | Focus |
+|---|---|---|
+| Mon | **Push A** | Chest, shoulders, triceps. Week 1 Monday is the baseline test instead. |
+| Tue | **Pull A** | Back, biceps, rear delts. Pull-ups as clusters. |
+| Wed | **Legs A** | Quads, hamstrings, glutes, calves |
+| Thu | **Push B** | Shoulders, then chest and triceps |
+| Fri | **Pull B** | Back, biceps, rear delts |
+| Sat | **Legs B** | Hinge-led legs, calves |
+| Sun | *rest* | A 20–30 min walk if you like |
+
+The app suggests the next session from the last completed log (**Push A → Pull A → Legs A → Push B → Pull B → Legs B**) and any session can be run on any date. Six days in a row is the plan. The spacing warning fires on a seventh day, on the two versions of the same session trained back to back, and on a seventh session inside seven days.
+
+## Equipment
+
+Dumbbells 4–25 kg per hand (steps of about 2–2.5 kg), two 10 kg kettlebells, an adjustable bench at 30–45°, a pull-up bar.
+
+- **No dips.**
+- **Pull-ups are bodyweight clusters, never to failure.** Week 1 is 4 clusters of 2. The reset through the peak is 5 clusters of 2–3. Week 12 is 3 easy clusters. Add a rep per cluster only after two sessions where every cluster was 3 clean reps.
+- Unilateral work leads with the **left** side. The right repeats those reps and does not do more.
+- Main lifts use dumbbells. The 10 kg bells are for swings, cleans, carries, get-ups, side swings and finishers.
+
+## Week 1 Monday — baseline test
+
+Eleven single test sets, about 45 minutes, in place of Push A. One set of 8–12 clean reps with 1–2 left in reserve, after a short warm-up and 2–3 ramp sets. Rest 2 minutes between lifts. Stop when a pull-up gets sloppy. The kettlebell swing is a form check (20 reps, or max clean reps in 60 seconds), not a strength test.
+
+1. Pull-up
+2. Incline DB press
+3. Floor press, dumbbells
+4. Seated neutral-grip DB press
+5. One-arm DB row (left first)
+6. DB Romanian deadlift
+7. Bulgarian split squat (left first)
+8. Goblet squat
+9. Standing DB curl
+10. Standing lateral raise
+11. KB swing, 10 kg
+
+## The twelve weeks
+
+| Weeks | Dates (from 14 Dec 2026) | Block | What changes |
 |---|---|---|---|
-| Mon | **Push** | Chest, shoulders, triceps | 19 |
-| Tue | **Pull** | Back, rear delts, biceps | 22 |
-| Wed | **Legs** | Quad-led, calves, core | 17 |
-| Thu | *rest* | | |
-| Fri | **Upper** | Second dose — lighter, higher rep | 21 |
-| Sat | **Lower + Core** | Hinge-led, unilateral, carries | 18 |
-| Sun | *rest* | | |
+| 1 | 14–20 Dec | **Foundations** | 2 sets, 3 in reserve. Monday is the baseline. Pull-ups: 4 × 2. |
+| 2 | 21–27 Dec | **Reset** | 3 sets on pairs A and B, 2 on pair C. 2–3 in reserve. Anchors start. |
+| 3 | 28 Dec – 3 Jan | **Reset** | Same sessions, now at 2 in reserve. |
+| 4–5 | 4–17 Jan | **Tempo** | 3-second lowerings and pauses. 2 in reserve. |
+| 6–7 | 18–31 Jan | **Single-limb** | More one-arm and one-leg work. 60 s after every pair. |
+| 8–9 | 1–14 Feb | **Intensify** | 6–10 on the big lifts. 1–2 in reserve. Presses stay at 2. Drop sets on isolation only. |
+| 10–11 | 15–28 Feb | **Peak** | New angles. Presses stay at 2. Isolation may touch 0–1. |
+| 12 | 1–7 Mar | **Deload & retest** | Tempo sessions again, 2 sets (pull-ups 3 clusters), about 4 in reserve. Last set of each anchor: week-2 weight, stop at 1. |
 
-Sessions rotate **Push → Pull → Legs → Upper → Lower** by rotation, not by
-weekday. The app suggests the next session from the most recent completed log
-and any session can be run on any date via the day-key override.
+Past week 12 the app keeps working: it repeats the **peak** block, not the deload, and the session header says the block is complete.
 
-**Spacing guards** (warnings, not blocks):
-- Four consecutive training days — three is by design, four is not.
-- Muscle overlap with yesterday: Push↔Upper, Pull↔Upper, Legs↔Lower.
-  Push↔Pull back-to-back is fine and is deliberately *not* flagged.
-- Six or more sessions in the last 7 days.
+Six anchors stay so a repeated log means something. Everything else changes with the block.
 
-## Blocks
+| Session | Anchor |
+|---|---|
+| Push A | Incline DB press |
+| Pull A | Pull-up clusters |
+| Legs A | Bulgarian split squat |
+| Push B | Seated neutral-grip DB press |
+| Pull B | One-arm DB row |
+| Legs B | DB Romanian deadlift |
 
-| Weeks | Dates (from 14 Sep) | Block | What changes |
-|---|---|---|---|
-| 1–5 | 14 Sep – 18 Oct | **A — Accumulate** | Bottom of every rep range, +1 rep/set/week, at the printed RIR |
-| 6 | 19 – 25 Oct | **Deload** | 2 sets each at ~60%, 4–5 RIR. Retest max pull-up. |
-| 7–9 | 26 Oct – 15 Nov | **B — Build** | +1 set per day, and one notch harder: 2–3 RIR becomes 2 |
-| 10–11 | 16 – 29 Nov | **C — Peak** | +2 sets per day, one notch harder again: isolation to 0–1, heavy barbell stops at 1 |
-| 12 | 30 Nov – 6 Dec | **Deload & retest** | Retest heavy 5s on bench, squat, row + max pull-up |
+## How a session is built
 
-Past week 12 the app keeps working: it rolls back onto the **peak** block, not
-the final deload, and the session header says the block is complete. (The old
-build clamped to the final week instead, which pinned anyone running past the
-finish to two sets at 60% forever with nothing on screen explaining why.)
+About 5 minutes to warm up, then three pairs and a finisher.
 
-## Weekly volume, against target
-
-| Muscle | Direct | + indirect | Target |
-|---|---|---|---|
-| Back | 17 | 19 | 14–20 |
-| Chest | 13 | 13 | 12–16 |
-| Quads | 12 | 14 | 12–16 |
-| Hams & glutes | 10 | 13 | 10–14 |
-| Side delts | 8 | 12 | 10–16 |
-| Calves | 8 | 8 | 8–12 |
-| Triceps | 7 | 12 | 8–14 |
-| Biceps | 8 | 14 | 8–14 |
-| Rear delts | 6 | 10 | 6–10 |
-| Core | 5 | 7 | 6–10 |
-
-Indirect sets count as half — a barbell row is a full set for back and half a
-set for biceps. That half-counting method predicted real-world growth better
-than any other in the 2025 analysis, which is why arms get no dedicated day.
-
-**Arm and rear-delt additions (1 Oct 2026, week 3).** Biceps (5 direct) and
-rear delts (3 direct) were the two lowest direct counts in the block. Added:
-Incline Dumbbell Curl 2×10–15 on Pull (stretch-position curl), Bent-Over
-Rear-Delt Raise 3×15–25 on Upper (second rear-delt dose, three days after
-Pull), and Hammer Curl 2 → 3 sets on Upper. Biceps go to 8 direct / 14
-fractional (target widened to 8–14, matching triceps), rear delts to 6 / 10.
-All three are isolation work at the end of the session, so they never gain a
-block set — Block B/C extra sets still land on the leading compounds.
+Do the first exercise, rest about 20 seconds, do the second, then take the longer rest printed on the second exercise (60–90 seconds, depending on the block). The two moves use different muscles. Running late: cut the finisher, then pair C. Do not cut pair A. Ticking a set starts that exercise’s own rest timer.
 
 ## Rules encoded in the app
 
-1. **Rest**: long enough that the next set does not collapse, not a second
-   longer. No hypertrophy benefit past 90 s (2024 Bayesian meta-analysis); the
-   only band that measurably underperforms is under 60 s. Isolation 90 s,
-   secondary compounds 2 min, heavy compounds 2–3 min. Each exercise carries
-   its own `restSeconds` and ticking a set starts *that* timer.
-2. **RIR**: reps in reserve controls intensity, not the rep count. Anything
-   from 5 to 30 reps grows muscle at roughly the same rate if the set finishes
-   close to failure. Logged per set, not just prescribed.
-3. **Double progression**: hold the weight until every set hits the top of its
-   range at target RIR, then +2.5 kg upper / +5 kg lower and back to the bottom.
-   Two sessions with no rep added is a stall — drop 10% and rebuild.
-4. **Pull-ups are clusters, never to failure inside a block.** 5×2–3 well short
-   of failure. When 5×3 is easy, go to 5×4. True max only in weeks 6 and 12.
-   Cluster count never rises with the block — see `fixedSets`.
-5. **Log weight × reps × RIR every set.** Double progression is guesswork
-   without last week's numbers. A set counts as logged once its **reps** are
-   filled in — ticking the circle is optional (it starts the rest timer).
-   Each exercise shows last session's sets in bold with a **Fill from last**
-   button that copies weight × reps into today's empty fields. Deload weeks
-   (6 and 12) are skipped when looking up "last", so week 7 starts from your
-   week-5 numbers, not the 60% loads.
+1. **Double progression.** Hold the weight until every set hits the top of the range at the block’s reps in reserve, then add about 2–2.5 kg. The 10 kg kettlebells progress by reps, speed, shorter rests, or a one-arm version.
+2. **Presses never go below 2 reps in reserve** in the hard blocks. You train alone.
+3. **Pull-up cluster count is fixed** for the block (`fixedSets`). It does not grow when everything else gets harder.
+4. **Log weight × reps × RIR** on every set. A set counts once its reps are filled in. **Fill from last** copies weight and reps from the previous time you did that exercise, including an earlier block, and skips the deload when a working week exists.
+5. Weeks 1 and 2 are written easy. Do not add sets.
 
-Full text of each rule lives in `PROGRAM_NOTES` in `src/data/program.ts` and
-renders in the app under "Programme notes".
+Full text lives in `PROGRAM_NOTES` and renders under “Programme notes”.
 
-## Swaps
+## Weekly volume, weeks 4–11
 
-| Lift | Substitute |
+Direct sets, with the fractional total (indirect sets count half) in the app’s table. Targets are the ranges from the plan. Week 1 is two sets a move. Weeks 2–3 cut pair C to two sets.
+
+## History — Garage Block 12
+
+The previous active programme was **Garage Block 12**: a 5-day barbell split, Push / Pull / Legs / Upper / Lower, Monday 14 September 2026 to Sunday 6 December 2026. One mid-block deload (week 6) and a deload-and-retest in week 12. Heavy barbell lifts never went below 1 rep in reserve, and pull-up clusters never gained a set. It replaced Calisthenics Foundation 16 (a 4-day block keyed by weekday: `mon`, `tue`, `thu`, `sat`).
+
+Those exercises are gone from the active programme and from the day picker. The logs are not. Sets stay on their dates and still render, including on a date that now shows a different session: anything logged under an id the current session does not prescribe appears as “Previously logged”. A completed session from before this block still counts in the weekly review.
+
+`health_training_v1` migrations:
+
+| Step | What it does |
 |---|---|
-| Barbell Overhead Press | Seated DB press, neutral grip, left leading |
-| Barbell Bench Press | Flat DB press |
-| Dumbbell Pullover | Shorter-range KB pullover, or drop and add a row set |
-| Hanging Leg Raise | Lying leg raise / bench knee tuck |
-| Barbell Hip Thrust | KB swings 4×15, or single-leg glute bridges |
-| Front Squat | Goblet squat, heavier KB, higher reps |
+| v1 → v2 | Rewrites the calisthenics weekday keys onto Garage Block 12 sessions (`mon`→`legs`, `tue`→`pull`, `thu`→`push`, `sat`→`lower`). Sets, notes and completion are kept. |
+| v2 → v3 | If `programStartDate` still sits in the Garage Block 12 window (14 Sep 2026 up to, but not including, 14 Dec 2026), it moves to **14 Dec 2026** so week 1 of this block is that Monday. It does **not** rewrite day keys or exercise logs. A start date outside that window is left alone. |
 
-## History from the old programme
-
-Existing logs are preserved. The `health_training_v1` **v1 → v2 migration**
-rewrites stored day keys onto the new sessions so past sessions keep
-resolving, keep rendering their sets, and keep counting in the weekly review:
-
-| Old | New |
-|---|---|
-| `mon` (Lower + Core) | `legs` |
-| `tue` (Pull + Rehab) | `pull` |
-| `thu` (Push + Core) | `push` |
-| `sat` (Hinge + Skills) | `lower` |
-
-`DayKey` remains a tolerant union of both sets, so a log synced from a device
-still running the old build resolves rather than breaking the rotation.
+`DayKey` stays a union of the six current keys, the five Garage keys, and the four weekday keys, so a log synced from a device that has not updated still resolves. An old override such as `push` opens Push A.
 
 ## Nutrition
 
-**Confirmed 2026-09-10.** Protein and fat are held identical across both day
-types; carbohydrate is the only lever. Protein protects lean mass in a deficit
-and fat holds hormones steady, so neither is what you cut on an easier day —
-50 g of carbs is. It also makes the difference one number to remember.
+**Confirmed 2026-09-10. Macro numbers are unchanged.** Protein and fat are held identical across both day types; carbohydrate is the only lever.
 
 | Day type | kcal | Protein | Carbs | Fat |
 |---|---|---|---|---|
@@ -202,13 +119,14 @@ and fat holds hormones steady, so neither is what you cut on an easier day —
 
 Both totals are exact: 190×4 + 180×4 + 69×9 = 2,101 · 190×4 + 130×4 + 69×9 = 1,901.
 
-**Lean-gain preset** (switch around 15–16% body fat) keeps the same shape, with
-carbs carrying the surplus: training 2,401 (190/255/69), rest 2,201 (190/205/69).
+**Lean-gain preset** (switch around 15–16% body fat) is unchanged by this block:
+training 2,401 kcal (210 g protein, 244 g carbs, 65 g fat), rest 2,201 kcal
+(210 / 194 / 65).
 
 ### Choosing the day type
 
-The programme schedule sets the default — the five training days are training
-days, Thursday and Sunday are rest days. The **Daily Progress** card carries a
+The programme schedule sets the default — Monday to Saturday are training
+days, and Sunday is the rest day. The **Daily Progress** card carries a
 Training day / Rest day toggle: tapping the other option overrides that date
 only, and the macro targets follow immediately. A line underneath says whether
 you are following the schedule or have overridden it, with a link back.

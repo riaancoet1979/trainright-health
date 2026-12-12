@@ -12,7 +12,8 @@ import type {
   ProgramExercise, MacroTargets, DayTypeTargets, BodyMetric, LoggedSet,
   RedFlagState, SessionLetter,
 } from '../types/training';
-import { PHASES, getPhaseForWeek, DEFAULT_DAY_TYPE_TARGETS, PROGRAM_WEEKS, isDeloadWeek, LEAN_GAIN_TARGETS, LEAN_GAIN_TARGETS_V1 } from '../data/program';
+import { PHASES, getPhaseForWeek, DEFAULT_DAY_TYPE_TARGETS, PROGRAM_WEEKS, isDeloadWeek, LEAN_GAIN_TARGETS, LEAN_GAIN_TARGETS_V1, SESSION_KEYS, EXERCISE_ID_ALIASES } from '../data/program';
+import { LEGACY_EXERCISE_NAMES } from '../data/legacyExercises';
 import { getUserSettings, saveUserSettings } from './storage';
 import { markExported } from './migrations';
 import { writeStore } from '../sync/writeStore';
@@ -20,18 +21,41 @@ import { writeStore } from '../sync/writeStore';
 export const TRAINING_KEY = 'health_training_v1';
 
 /**
- * Natural weekday → session. Five training days with rest after Legs and
- * after Lower, which is the spacing Garage Block 12 is written around:
- * Push, Pull, Legs, rest, Upper, Lower, rest.
+ * Natural weekday → session. Six training days and Sunday rest, which is
+ * the spacing KB & DB 12 is written around:
+ * Push A, Pull A, Legs A, Push B, Pull B, Legs B, rest.
  */
 const DAY_INDEX: Record<number, DayKey | null> = {
-  0: null,    // Sun — rest
-  1: 'push',
-  2: 'pull',
-  3: 'legs',
-  4: null,    // Thu — rest
-  5: 'upper',
-  6: 'lower',
+  0: null,     // Sun — rest
+  1: 'pushA',
+  2: 'pullA',
+  3: 'legsA',
+  4: 'pushB',
+  5: 'pullB',
+  6: 'legsB',
+};
+
+/**
+ * Older day keys still have to open a workout when a synced log or an
+ * override carries them. They map onto the nearest current session.
+ * Stored logs are NOT rewritten — this is a read-time alias only.
+ */
+const PREVIOUS_SESSION_ALIAS: Record<string, SessionKey> = {
+  push: 'pushA',
+  pull: 'pullA',
+  legs: 'legsA',
+  upper: 'pushB',
+  lower: 'legsB',
+  mon: 'legsA',
+  tue: 'pullA',
+  thu: 'pushA',
+  sat: 'legsB',
+};
+
+/** Current session key, or the nearest one when the stored key is from an older block. */
+export const canonicalSessionKey = (key: DayKey): SessionKey => {
+  if ((SESSION_KEYS as string[]).includes(key)) return key as SessionKey;
+  return PREVIOUS_SESSION_ALIAS[key] ?? 'pushA';
 };
 
 // ── Storage ──
@@ -105,8 +129,9 @@ export const getSessionForDate = (
 ): ResolvedSession | null => {
   const weekNum = getWeekNum(date);
   if (weekNum === null) return null;
-  const dayKey = opts?.dayKeyOverride ?? getDayKeyForDate(date);
-  if (!dayKey) return null;
+  const rawKey = opts?.dayKeyOverride ?? getDayKeyForDate(date);
+  if (!rawKey) return null;
+  const dayKey = canonicalSessionKey(rawKey);
   // No clamp here. getPhaseForWeek already rolls a week past the end back onto
   // the PEAK block; clamping to the final week instead pinned anyone who ran
   // past the finish to the deload forever — two sets at 60% every session, with
@@ -127,29 +152,28 @@ export const getSessionForDate = (
 export const isTrainingDay = (date: Date | string): boolean =>
   getSessionForDate(date) !== null;
 
-// ── Rotation model (A/B/C/D/E regardless of weekday) ────────────────────────
+// ── Rotation model (A→F regardless of weekday) ──────────────────────────────
 //
-// The user rotates through 5 sessions in order. The canonical DayKey storage
-// stays tolerant of the legacy 4-day keys so historical logs keep working —
-// these helpers translate between the two views and suggest the next session
-// based on what was *actually trained last*, ignoring the calendar weekday.
-//
-// LEGACY MAPPING. Old sessions map onto their nearest new equivalent so
-// loggedLetter() never returns undefined for a pre-migration log — an
-// undefined letter used to make indexOf() return -1 and pin the rotation
-// suggestion to the first session forever.
-//   mon (Lower+Core)      -> C (Legs)
-//   tue (Pull+Rehab)      -> B (Pull)
-//   thu (Push+Core)       -> A (Push)
-//   sat (Hinge+Skills)    -> E (Lower)
+// Six sessions, in order. Stored day keys stay tolerant of Garage Block 12
+// and the older 4-day keys so a synced log never produces an undefined
+// letter — that used to make indexOf() return -1 and pin the suggestion.
+//   Garage: push→A, pull→B, legs→C, upper→D, lower→E
+//   Older:  mon→C, tue→B, thu→A, sat→E
 
 export const DAY_KEY_TO_LETTER: Record<DayKey, SessionLetter> = {
+  pushA: 'A',
+  pullA: 'B',
+  legsA: 'C',
+  pushB: 'D',
+  pullB: 'E',
+  legsB: 'F',
+  // Garage Block 12, read-only
   push: 'A',
   pull: 'B',
   legs: 'C',
   upper: 'D',
   lower: 'E',
-  // legacy, read-only
+  // Calisthenics weekday keys, read-only
   mon: 'C',
   tue: 'B',
   thu: 'A',
@@ -157,31 +181,36 @@ export const DAY_KEY_TO_LETTER: Record<DayKey, SessionLetter> = {
 };
 
 export const LETTER_TO_DAY_KEY: Record<SessionLetter, DayKey> = {
-  A: 'push',
-  B: 'pull',
-  C: 'legs',
-  D: 'upper',
-  E: 'lower',
+  A: 'pushA',
+  B: 'pullA',
+  C: 'legsA',
+  D: 'pushB',
+  E: 'pullB',
+  F: 'legsB',
 };
 
-/** Legacy 4-day keys → the new session they became. Used by the migration. */
+/**
+ * Calisthenics weekday keys → the current session a fresh import should land
+ * on. The v1→v2 migration still writes the Garage Block 12 keys; this map is
+ * for imports, not for rewriting logs that are already stored.
+ */
 export const LEGACY_DAY_KEY_MAP: Record<LegacyDayKey, SessionKey> = {
-  mon: 'legs',
-  tue: 'pull',
-  thu: 'push',
-  sat: 'lower',
+  mon: 'legsA',
+  tue: 'pullA',
+  thu: 'pushA',
+  sat: 'legsB',
 };
 
-const ROTATION_ORDER: SessionLetter[] = ['A', 'B', 'C', 'D', 'E'];
+const ROTATION_ORDER: SessionLetter[] = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 /** The session letter actually trained on a log, honouring dayKeyOverride. */
 const loggedLetter = (log: SessionLog): SessionLetter =>
   DAY_KEY_TO_LETTER[log.dayKeyOverride ?? log.dayKey];
 
 /**
- * Suggest the next session to train in A->B->C->D->E rotation, based on the
- * most recent COMPLETED log strictly before `beforeDate`. If there is no
- * completed history, default to A (Push). After E, cycle back to A.
+ * Suggest the next session in Push A → Pull A → Legs A → Push B → Pull B →
+ * Legs B rotation, from the most recent COMPLETED log strictly before
+ * `beforeDate`. With no history, start at Push A. After Legs B, cycle back.
  */
 export const getNextRotationDayKey = (beforeDate: Date | string): DayKey => {
   const td = getTrainingData();
@@ -208,16 +237,15 @@ const addDays = (iso: string, n: number): string => {
 };
 
 /**
- * Overlap pairs for a 5-day PPL/Upper/Lower split. Running either of these
- * on adjacent days doubles up on the same muscles before they have recovered.
- * Push↔Upper and Pull↔Upper both share pressing/pulling; Legs↔Lower share
- * quads, hams and glutes. Push↔Pull is fine back-to-back and is NOT flagged —
- * that was a rule for the old shoulder-rehab program.
+ * Same-muscle pairs. The week already separates them (Push A on Monday and
+ * Push B on Thursday, and the same for pull and legs), so this only fires
+ * when the two versions of one day are trained back to back. Push after pull
+ * is the plan and is not flagged.
  */
 const OVERLAP_PAIRS: Array<[SessionLetter, SessionLetter]> = [
-  ['A', 'D'], // Push  ↔ Upper
-  ['B', 'D'], // Pull  ↔ Upper
-  ['C', 'E'], // Legs  ↔ Lower
+  ['A', 'D'], // Push A ↔ Push B
+  ['B', 'E'], // Pull A ↔ Pull B
+  ['C', 'F'], // Legs A ↔ Legs B
 ];
 
 const overlaps = (a: SessionLetter, b: SessionLetter): boolean =>
@@ -226,12 +254,12 @@ const overlaps = (a: SessionLetter, b: SessionLetter): boolean =>
 /**
  * Coaching warnings (not hard blocks) for the spacing of the planned session
  * relative to recent history. Surfaces three patterns:
- *  - consecutive_days: about to log a FOURTH consecutive training day. Three
- *    in a row is by design on a 5-day split (Push/Pull/Legs), so warning at
- *    three would fire every single week.
+ *  - consecutive_days: about to log a SEVENTH consecutive training day. Six
+ *    in a row (Monday to Saturday) is the plan, so warning earlier would fire
+ *    every single week. Sunday is the rest day.
  *  - muscle_overlap: today repeats muscles trained yesterday (see OVERLAP_PAIRS)
- *  - high_weekly_volume: would be the 6th completed session in the last 7 days.
- *    Five is the plan, so the threshold sits above it.
+ *  - high_weekly_volume: would be the 7th completed session in the last 7 days.
+ *    Six is the plan, so the threshold sits above it.
  */
 export const getSpacingGuards = (
   date: Date | string,
@@ -246,15 +274,14 @@ export const getSpacingGuards = (
     return l && l.completed ? l : undefined;
   };
 
-  // 1) Consecutive days: the three prior days were all completed sessions.
-  // Three in a row is the plan (Push/Pull/Legs); four is not.
-  const d1 = wasCompletedOn(addDays(today, -1));
-  const d2 = wasCompletedOn(addDays(today, -2));
-  const d3 = wasCompletedOn(addDays(today, -3));
-  if (d1 && d2 && d3) {
+  // 1) Consecutive days. Six in a row is the plan (Mon–Sat). Seven is not —
+  // that means training through Sunday.
+  const prior = [1, 2, 3, 4, 5, 6].map((n) => wasCompletedOn(addDays(today, -n)));
+  const d1 = prior[0];
+  if (prior.every(Boolean)) {
     out.push({
       kind: 'consecutive_days',
-      message: '4th consecutive training day — the block has a rest day here for a reason.',
+      message: '7th consecutive training day — Sunday is the rest day for a reason.',
     });
   }
 
@@ -272,13 +299,13 @@ export const getSpacingGuards = (
     }
   }
 
-  // 3) High weekly volume: 5 completed sessions in the last 7 days already.
-  // Five IS the programme, so only flag a sixth.
+  // 3) High weekly volume: 6 completed sessions in the last 7 days already.
+  // Six IS the programme, so only flag a seventh.
   let weekly = 0;
   for (let i = 1; i <= 7; i++) {
     if (wasCompletedOn(addDays(today, -i))) weekly++;
   }
-  if (weekly >= 5) {
+  if (weekly >= 6) {
     out.push({
       kind: 'high_weekly_volume',
       message: `${weekly} sessions in the last 7 days — that is a full week already, keep extras light.`,
@@ -471,10 +498,25 @@ export const updateSessionLog = (
 export const isSetLogged = (s: LoggedSet | undefined | null): boolean =>
   !!s && (s.done || String(s.reps ?? '').trim() !== '');
 
+/** Ids that count as this exercise, including a previous programme's name for it. */
+const idsForLookup = (exId: string): string[] => [exId, ...(EXERCISE_ID_ALIASES[exId] ?? [])];
+
+const exerciseOnLog = (
+  log: SessionLog,
+  exId: string,
+): { sets: LoggedSet[] } | undefined => {
+  for (const id of idsForLookup(exId)) {
+    const ex = log.exercises?.[id];
+    if (ex && Array.isArray(ex.sets)) return ex;
+  }
+  return undefined;
+};
+
 /**
  * Last logged sets for an exercise before a date. Deload weeks are skipped
- * when a working week exists — their 60% loads are not the numbers to beat —
- * but are still returned if they are the only history there is.
+ * when a working week exists — their easy loads are not the numbers to beat —
+ * but are still returned if they are the only history there is. A previous
+ * id for the same movement counts, so a recurring lift still fills forward.
  */
 export const getLastExerciseLog = (
   exId: string,
@@ -485,8 +527,8 @@ export const getLastExerciseLog = (
   const dates = Object.keys(d.logs).filter((k) => k < before).sort().reverse();
   let deloadFallback: { date: string; sets: LoggedSet[]; deload: boolean } | null = null;
   for (const k of dates) {
-    const ex = d.logs[k].exercises?.[exId];
-    if (!ex || !Array.isArray(ex.sets) || !ex.sets.some(isSetLogged)) continue;
+    const ex = exerciseOnLog(d.logs[k], exId);
+    if (!ex || !ex.sets.some(isSetLogged)) continue;
     const hit = { date: k, sets: ex.sets, deload: isDeloadWeek(d.logs[k].weekNum) };
     if (!hit.deload) return hit;
     deloadFallback ??= hit;
@@ -504,8 +546,10 @@ export const getLastExerciseNote = (
   const before = dateKey(beforeDate);
   const dates = Object.keys(d.logs).filter((k) => k < before).sort().reverse();
   for (const k of dates) {
-    const ex = d.logs[k].exercises[exId];
-    if (ex?.note && ex.note.trim()) return { date: k, note: ex.note };
+    for (const id of idsForLookup(exId)) {
+      const ex = d.logs[k].exercises[id];
+      if (ex?.note && ex.note.trim()) return { date: k, note: ex.note };
+    }
   }
   return null;
 };
@@ -586,17 +630,58 @@ export const getTargetsForDate = (date: Date | string): MacroTargets => {
 };
 
 /**
- * Normalise a dayKey coming from an old TrainRight export. Accepts both the
- * new session keys and the legacy 4-day keys, mapping the latter onto their
- * nearest new session. Anything unrecognised falls back to 'push' rather than
- * silently collapsing every imported session onto one day, which the old
- * whitelist did.
+ * A stored log has real work in it (a ticked set or a set with reps), as
+ * opposed to an empty shell created by opening the day.
+ */
+export const logHasWork = (log: SessionLog | undefined | null): boolean => {
+  if (!log?.exercises) return false;
+  return Object.values(log.exercises).some((ex) =>
+    Array.isArray(ex?.sets) && ex.sets.some(isSetLogged));
+};
+
+export interface HistoricalExercise {
+  id: string;
+  name: string;
+  sets: LoggedSet[];
+}
+
+/**
+ * Sets logged on this date under exercise ids the current session does not
+ * prescribe. That is how a Garage Block 12 bench press still renders after
+ * the active programme stopped including it. Pass an empty set on a rest day
+ * to show everything that was logged.
+ */
+export const historicalLoggedExercises = (
+  log: SessionLog | null | undefined,
+  activeIds: ReadonlySet<string>,
+): HistoricalExercise[] => {
+  if (!log?.exercises) return [];
+  const out: HistoricalExercise[] = [];
+  for (const [id, ex] of Object.entries(log.exercises)) {
+    if (activeIds.has(id)) continue;
+    const sets = (ex?.sets ?? []).filter(isSetLogged);
+    if (!sets.length) continue;
+    out.push({
+      id,
+      name: LEGACY_EXERCISE_NAMES[id] ?? id.replace(/_/g, ' '),
+      sets,
+    });
+  }
+  return out;
+};
+
+/**
+ * Normalise a dayKey coming from an old TrainRight export. Accepts the
+ * current six keys, the Garage Block 12 keys, and the older weekday keys,
+ * mapping the latter two onto the nearest current session. Anything
+ * unrecognised falls back to Push A.
  */
 const normaliseImportedDayKey = (raw: string | undefined): DayKey => {
   const k = (raw ?? '').toLowerCase();
-  if ((['push', 'pull', 'legs', 'upper', 'lower'] as string[]).includes(k)) return k as SessionKey;
+  if ((SESSION_KEYS as string[]).includes(k)) return k as SessionKey;
+  if (k in PREVIOUS_SESSION_ALIAS) return PREVIOUS_SESSION_ALIAS[k];
   if (k in LEGACY_DAY_KEY_MAP) return LEGACY_DAY_KEY_MAP[k as LegacyDayKey];
-  return 'push';
+  return 'pushA';
 };
 
 // ── Legacy TrainRight (trainright_v1) migration ──
