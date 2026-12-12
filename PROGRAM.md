@@ -8,26 +8,26 @@
 
 ## The split
 
-Six days, about 40 minutes, Sunday off. Push, pull and legs, each twice. Sessions are three superset pairs plus a finisher.
+Six days, about 40 minutes. Legs are lifted once. Saturday is the rest day from lifting; the backpack walks stay. Sessions are three superset pairs plus a finisher.
 
 | Day | Session | Focus |
 |---|---|---|
 | Mon | **Push A** | Chest, shoulders, triceps. Week 1 Monday is the baseline test instead. |
 | Tue | **Pull A** | Back, biceps, rear delts. Pull-ups as clusters. |
-| Wed | **Legs A** | Quads, hamstrings, glutes, calves |
+| Wed | **Legs** | The only leg day: quads, hamstrings, glutes, calves |
 | Thu | **Push B** | Shoulders, then chest and triceps |
 | Fri | **Pull B** | Back, biceps, rear delts |
-| Sat | **Legs B** | Hinge-led legs, calves |
-| Sun | *rest* | A 20–30 min walk if you like |
+| Sat | *rest* | Backpack walks only |
+| Sun | **Upper C** | Chin-up clusters, arms, side and rear delts, a push-up variation. Week 1 is Sun 20 Dec. Week 12 (Sun 7 Mar) is the retest. |
 
-The app suggests the next session from the last completed log (**Push A → Pull A → Legs A → Push B → Pull B → Legs B**) and any session can be run on any date. Six days in a row is the plan. The spacing warning fires on a seventh day, on the two versions of the same session trained back to back, and on a seventh session inside seven days.
+The app suggests the next session from the last completed log (**Push A → Pull A → Legs → Push B → Pull B → Upper C**) and any session can be run on any date. Monday to Friday is the planned run of days. The spacing warning fires on a sixth day in a row, on the two versions of push or pull trained back to back, on Upper C stacked against Push B or Pull B, and on a seventh session inside seven days. Sunday Upper C into Monday Push A is the plan and is not flagged.
 
 ## Equipment
 
 Dumbbells 4–25 kg per hand (steps of about 2–2.5 kg), two 10 kg kettlebells, an adjustable bench at 30–45°, a pull-up bar.
 
 - **No dips.**
-- **Pull-ups are bodyweight clusters, never to failure.** Week 1 is 4 clusters of 2. The reset through the peak is 5 clusters of 2–3. Week 12 is 3 easy clusters. Add a rep per cluster only after two sessions where every cluster was 3 clean reps.
+- **Pull-ups and Sunday chin-ups are bodyweight clusters, never to failure.** Week 1 is 4 clusters of 2. The reset through the peak is 5 clusters of 2–3. Week 12 is 3 easy clusters. The count is fixed (`fixedSets`). Add a rep per cluster only after two sessions where every cluster was 3 clean reps.
 - Unilateral work leads with the **left** side. The right repeats those reps and does not do more.
 - Main lifts use dumbbells. The 10 kg bells are for swings, cleans, carries, get-ups, side swings and finishers.
 
@@ -62,16 +62,16 @@ Eleven single test sets, about 45 minutes, in place of Push A. One set of 8–12
 
 Past week 12 the app keeps working: it repeats the **peak** block, not the deload, and the session header says the block is complete.
 
-Six anchors stay so a repeated log means something. Everything else changes with the block.
+Anchors stay so a repeated log means something. Wednesday carries three. Everything else changes with the block. Chin-ups are fixed clusters, not an anchor badge.
 
 | Session | Anchor |
 |---|---|
 | Push A | Incline DB press |
 | Pull A | Pull-up clusters |
-| Legs A | Bulgarian split squat |
+| Legs | Bulgarian split squat, DB Romanian deadlift, goblet squat |
 | Push B | Seated neutral-grip DB press |
 | Pull B | One-arm DB row |
-| Legs B | DB Romanian deadlift |
+| Upper C | Chin-up clusters (fixed count). Week 12 also retests the lateral raise. |
 
 ## How a session is built
 
@@ -106,7 +106,7 @@ Those exercises are gone from the active programme and from the day picker. The 
 | v1 → v2 | Rewrites the calisthenics weekday keys onto Garage Block 12 sessions (`mon`→`legs`, `tue`→`pull`, `thu`→`push`, `sat`→`lower`). Sets, notes and completion are kept. |
 | v2 → v3 | If `programStartDate` still sits in the Garage Block 12 window (14 Sep 2026 up to, but not including, 14 Dec 2026), it moves to **14 Dec 2026** so week 1 of this block is that Monday. It does **not** rewrite day keys or exercise logs. A start date outside that window is left alone. |
 
-`DayKey` stays a union of the six current keys, the five Garage keys, and the four weekday keys, so a log synced from a device that has not updated still resolves. An old override such as `push` opens Push A.
+`DayKey` stays a union of the six current keys, `legsB` from the first version of this block (Saturday used to be Legs B), the five Garage keys, and the four weekday keys. A stored Legs B log still renders its sets. An override or import of `legsB` opens Upper C. An old override such as `push` opens Push A. Day keys are not rewritten.
 
 ## Nutrition
 
@@ -125,8 +125,8 @@ training 2,401 kcal (210 g protein, 244 g carbs, 65 g fat), rest 2,201 kcal
 
 ### Choosing the day type
 
-The programme schedule sets the default — Monday to Saturday are training
-days, and Sunday is the rest day. The **Daily Progress** card carries a
+The programme schedule sets the default — Monday to Friday and Sunday are
+training days, and Saturday is the rest day. Macro numbers are unchanged. The **Daily Progress** card carries a
 Training day / Rest day toggle: tapping the other option overrides that date
 only, and the macro targets follow immediately. A line underneath says whether
 you are following the schedule or have overridden it, with a link back.

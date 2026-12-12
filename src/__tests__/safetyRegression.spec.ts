@@ -286,14 +286,14 @@ describe('legacy importTrainRightBackup extended coverage', () => {
 // ─────────────────────────────────────────────────────────────────
 
 describe('per-date day-key override', () => {
-  it('Sunday with no override resolves to no session (rest day)', () => {
+  it('Saturday with no override resolves to no session (rest day)', () => {
     setProgramStartDate('2026-04-06'); // Mon week 1
-    expect(getSessionForDate('2026-06-07')).toBeNull(); // 2026-06-07 is a Sunday
+    expect(getSessionForDate('2026-06-06')).toBeNull(); // Saturday
   });
 
-  it('Sunday with an override resolves to that day\'s session', () => {
+  it('Sunday is Upper C, and an override can still load Push A', () => {
     setProgramStartDate('2026-04-06');
-    // 2026-06-07 is a Sunday but the user wants to do Monday's workout.
+    expect(getSessionForDate('2026-06-07')?.day.key).toBe('upperC');
     const sess = getSessionForDate('2026-06-07', { dayKeyOverride: 'push' });
     expect(sess).not.toBeNull();
     expect(sess!.day.key).toBe('pushA');
@@ -316,19 +316,18 @@ describe('per-date day-key override', () => {
     expect(overridden?.day.key).toBe('pullA');
   });
 
-  it('weeklyReview honors override — Sunday completion counts as planned + completed', async () => {
+  it('weeklyReview honors override — Saturday completion counts as planned + completed', async () => {
     const { weeklyReview } = await import('../utils/coach');
     setProgramStartDate('2026-04-06');
-    // Week of Mon 2026-04-13 contains Sun 2026-04-19. User trained Monday's
-    // workout on Sunday and marked it complete.
-    updateSessionLog('2026-04-19', (l) => {
+    // Week of Mon 2026-04-13. Saturday 18 Apr is rest; training anyway adds a day.
+    updateSessionLog('2026-04-18', (l) => {
       l.dayKeyOverride = 'push';
       l.dayKey = 'push';
       l.completed = true;
       l.readiness = 'green';
     });
-    const review = weeklyReview('2026-04-19');
-    // Natural week has 6 planned (Mon–Sat) + 1 Sunday override = 7.
+    const review = weeklyReview('2026-04-18');
+    // Natural week is Mon–Fri + Sun (6) plus the Saturday override.
     expect(review.sessionsPlanned).toBe(7);
     expect(review.sessionsCompleted).toBeGreaterThanOrEqual(1);
   });

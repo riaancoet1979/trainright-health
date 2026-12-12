@@ -5,13 +5,14 @@
 // CALENDAR-ANCHORED. Start Monday 14 December 2026 and week 12 is the
 // week of Monday 1 March 2027, closing Sunday 7 March 2027.
 //
-//   Mon Push A · Tue Pull A · Wed Legs A
-//   Thu Push B · Fri Pull B · Sat Legs B · Sun rest
+//   Mon Push A · Tue Pull A · Wed Legs (the only leg day)
+//   Thu Push B · Fri Pull B · Sat Upper C · Sun rest
 //
 // Sessions are superset pairs (A, B, C) plus a finisher, about 40 minutes.
-// Most exercises change every two weeks. Six anchors stay: incline DB press,
-// pull-up clusters, Bulgarian split squat, seated DB press, one-arm row,
-// DB Romanian deadlift.
+// Most exercises change every two weeks. Anchors: incline DB press, pull-up
+// clusters, seated DB press, one-arm row, and on Wednesday the Bulgarian
+// split squat, DB Romanian deadlift and goblet squat. Chin-ups on Sunday
+// are fixed clusters, the same way pull-ups are. Saturday is the rest day.
 //
 // Equipment: dumbbells 4–25 kg per hand, two 10 kg kettlebells, an adjustable
 // bench at 30–45°, a pull-up bar. No dips. Pull-ups are bodyweight clusters,
@@ -44,16 +45,16 @@ export const PROGRAM_WEEKS = 12;
 export const RECOMMENDED_START = '2026-12-14';
 export const PROGRAM_FINISH = '2027-03-07';
 
-/** The six sessions, Monday to Saturday. */
-export const SESSION_KEYS: SessionKey[] = ['pushA', 'pullA', 'legsA', 'pushB', 'pullB', 'legsB'];
+/** The six sessions. Saturday is rest; Sunday is Upper C. */
+export const SESSION_KEYS: SessionKey[] = ['pushA', 'pullA', 'legsA', 'pushB', 'pullB', 'upperC'];
 
 export const SESSION_LABELS: Record<SessionKey, string> = {
   pushA: 'Push A',
   pullA: 'Pull A',
-  legsA: 'Legs A',
+  legsA: 'Legs',
   pushB: 'Push B',
   pullB: 'Pull B',
-  legsB: 'Legs B',
+  upperC: 'Upper C',
 };
 
 /**
@@ -70,6 +71,7 @@ export const LEGACY_DAY_LABELS: Record<string, string> = {
   tue: 'Tuesday — earlier block',
   thu: 'Thursday — earlier block',
   sat: 'Saturday — earlier block',
+  legsB: 'Legs B — previous KB & DB block',
 };
 
 /** The six lifts that stay put so a repeated log means something. */
@@ -77,9 +79,10 @@ export const ANCHOR_IDS = [
   'incline_db_press',
   'pullup_cluster',
   'bulgarian_split_squat',
+  'db_rdl',
+  'goblet_squat',
   'seated_db_press',
   'sa_db_row',
-  'db_rdl',
 ] as const;
 
 /**
@@ -117,10 +120,18 @@ const WARMUP_LEGS = [
   'One light set of the first exercise, 8 reps',
 ];
 
+const WARMUP_UPPER = [
+  '20 s dead hang',
+  '10 arm circles each way',
+  '10 light lateral raises, 5 light push-ups',
+  'One light set of the first exercise, 8 reps',
+];
+
 export const WARMUP = [
   ...WARMUP_PUSH,
   ...WARMUP_PULL,
   ...WARMUP_LEGS,
+  ...WARMUP_UPPER,
 ];
 
 const WARMUP_FOR: Record<SessionKey, string[]> = {
@@ -129,16 +140,16 @@ const WARMUP_FOR: Record<SessionKey, string[]> = {
   pullA: WARMUP_PULL,
   pullB: WARMUP_PULL,
   legsA: WARMUP_LEGS,
-  legsB: WARMUP_LEGS,
+  upperC: WARMUP_UPPER,
 };
 
 const GOAL: Record<SessionKey, string> = {
   pushA: 'Chest, shoulders and triceps. Pairs, then a short finisher. About 40 minutes.',
   pullA: 'Back, biceps and rear delts. Pull-ups as clusters, never to failure.',
-  legsA: 'Quads, hamstrings, glutes and calves. Left side first on single-leg work.',
+  legsA: 'The only leg day: quads, hamstrings, glutes and calves. Left side first.',
   pushB: 'Shoulders first, then chest and triceps. The second push dose of the week.',
-  pullB: 'Back, biceps and rear delts. The second pull dose, hinge and row emphasis.',
-  legsB: 'Hinge-led legs and calves. The second leg dose of the week.',
+  pullB: 'Back, biceps and rear delts. The second pull dose.',
+  upperC: 'Chin-up clusters, arms, side and rear delts, and a push-up variation.',
 };
 
 // ── Nutrition targets — unchanged. Only which weekdays count as training moved. ──
@@ -178,17 +189,19 @@ export const CALENDAR_NOTE: ProgramNote = {
   body:
     'Start on Monday 14 December 2026 and the block closes on Sunday 7 March 2027. ' +
     'Week 1 is foundations, with Monday as a baseline test. Then two-week blocks: ' +
-    'Reset, Tempo, Single-limb, Intensify, Peak. Week 12 is an easy week and a retest of the six anchors. ' +
+    'Reset, Tempo, Single-limb, Intensify, Peak. Week 12 is an easy week and a retest of the anchors. ' +
     'A different start date still works — it shifts the finish, it does not change the weeks.',
 };
 
 export const SPLIT_NOTE: ProgramNote = {
   id: 'split',
-  title: 'Push, pull and legs, twice a week',
+  title: 'Legs once a week, Sunday is upper, Saturday is rest',
   body:
-    'Monday Push A, Tuesday Pull A, Wednesday Legs A, Thursday Push B, Friday Pull B, Saturday Legs B, Sunday rest. ' +
-    'Six days in a row is the plan. Sunday is the rest day, and a walk of 20–30 minutes is enough. ' +
-    'Each muscle is trained twice. The sessions rotate in that order if you train on a different date.',
+    'Monday Push A, Tuesday Pull A, Wednesday Legs, Thursday Push B, Friday Pull B, Saturday rest, Sunday Upper C. ' +
+    'You already walk 20 minutes with a weighted backpack morning and afternoon, so legs are lifted once. ' +
+    'That daily walking is the cardio. Keep it easy enough to talk, and do not add more on Saturday. ' +
+    'Monday to Friday is the run of lifting days. Sunday’s upper work comes after the Saturday rest, then Monday starts again. ' +
+    'The sessions rotate in this order if you train on a different date.',
 };
 
 export const PAIRS_NOTE: ProgramNote = {
@@ -239,17 +252,19 @@ export const PULLUP_NOTE: ProgramNote = {
   body:
     'Your max is about 4 reps, so sets to failure buy shoulder fatigue for very few clean reps. ' +
     'Week 1 is 4 clusters of 2. From the reset through the peak it is 5 clusters of 2–3. Week 12 is 3 easy clusters. ' +
+    'Sunday’s chin-ups use the same cluster counts, underhand, and they never go to failure either. ' +
     'Add a rep per cluster only after two sessions where every cluster hit 3 cleanly. ' +
     'A 4-rep cluster is only for the peak, and only when every cluster of 3 is easy. ' +
-    'The cluster count does not grow when the block gets harder. The Monday of week 1 is the one time you test a max set, and you stop when a rep gets sloppy.',
+    'The cluster count does not grow when the block gets harder. The Monday of week 1 is the one time you test a pull-up max, and you stop when a rep gets sloppy.',
 };
 
 export const ANCHOR_NOTE: ProgramNote = {
   id: 'anchors',
   title: 'Six anchors, and a log on every set',
   body:
-    'Most exercises change every two weeks. These six stay, one per session: incline DB press, pull-up clusters, ' +
-    'Bulgarian split squat, seated neutral-grip DB press, one-arm DB row, DB Romanian deadlift. ' +
+    'Most exercises change every two weeks. These stay: incline DB press, pull-up clusters, ' +
+    'seated neutral-grip DB press, one-arm DB row, and on Wednesday the Bulgarian split squat, ' +
+    'DB Romanian deadlift and goblet squat. ' +
     'Log weight, reps and reps in reserve on every set. That is the only progress check you need. ' +
     'Fill from last copies the previous time you did that exercise, including a repeat from an earlier block.',
 };
@@ -284,24 +299,26 @@ export interface VolumeRow {
  * Fractional = direct + half of each indirect set, same counting as the plan.
  */
 export const WEEKLY_VOLUME: VolumeRow[] = [
-  { muscle: 'Chest', direct: 12, fractional: 12, targetLow: 10, targetHigh: 20 },
-  { muscle: 'Back', direct: 18, fractional: 18, targetLow: 10, targetHigh: 20 },
-  { muscle: 'Quads', direct: 12, fractional: 12, targetLow: 10, targetHigh: 20 },
-  { muscle: 'Hamstrings and glutes', direct: 12, fractional: 18, targetLow: 10, targetHigh: 20 },
-  { muscle: 'Shoulders (press)', direct: 6, fractional: 12, targetLow: 8, targetHigh: 16 },
-  { muscle: 'Side delts', direct: 11, fractional: 11, targetLow: 8, targetHigh: 16 },
-  { muscle: 'Rear delts', direct: 6, fractional: 15, targetLow: 6, targetHigh: 16 },
-  { muscle: 'Biceps', direct: 6, fractional: 15, targetLow: 8, targetHigh: 16 },
-  { muscle: 'Triceps', direct: 6, fractional: 15, targetLow: 8, targetHigh: 16 },
-  { muscle: 'Calves', direct: 8, fractional: 8, targetLow: 6, targetHigh: 12 },
-  { muscle: 'Core', direct: 7, fractional: 7, targetLow: 6, targetHigh: 10 },
+  { muscle: 'Chest', direct: 15, fractional: 15, targetLow: 10, targetHigh: 20 },
+  { muscle: 'Back', direct: 21, fractional: 21, targetLow: 10, targetHigh: 20 },
+  { muscle: 'Quads', direct: 6, fractional: 6, targetLow: 10, targetHigh: 20 },
+  { muscle: 'Hamstrings and glutes', direct: 6, fractional: 9, targetLow: 10, targetHigh: 20 },
+  { muscle: 'Shoulders (press)', direct: 6, fractional: 13.5, targetLow: 8, targetHigh: 16 },
+  { muscle: 'Side delts', direct: 14, fractional: 14, targetLow: 8, targetHigh: 16 },
+  { muscle: 'Rear delts', direct: 9, fractional: 19.5, targetLow: 6, targetHigh: 16 },
+  { muscle: 'Biceps', direct: 9, fractional: 19.5, targetLow: 8, targetHigh: 16 },
+  { muscle: 'Triceps', direct: 9, fractional: 19.5, targetLow: 8, targetHigh: 16 },
+  { muscle: 'Calves', direct: 6, fractional: 6, targetLow: 6, targetHigh: 12 },
+  { muscle: 'Core', direct: 4, fractional: 4, targetLow: 6, targetHigh: 10 },
 ];
 
 export const VOLUME_NOTE =
   'Direct sets, with the fractional total beside them. Indirect sets count half. ' +
-  'This table is weeks 4–11, when the sessions are full. Week 1 is two sets a move (pull-ups are four clusters). ' +
+  'This table is weeks 4–11, counting the role sets (chin-up clusters are fixed on top of that back slot). ' +
+  'Week 1 is two sets a move, with pull-ups and chin-ups at four clusters. ' +
   'Weeks 2–3 use three sets on pairs A and B and two on pair C. ' +
-  'Calves sit toward the bottom of the range and rear delts run a little high on purpose: the hinge work already hits the posterior chain.';
+  'Quads and hamstrings are about half of a two-day leg split on purpose: legs are lifted once, and the backpack walks cover the rest. ' +
+  'Arms and rear delts run high because Sunday is an upper day. Core in this table does not include the Wednesday carry finisher.';
 
 export interface Swap { from: string; to: string }
 
@@ -325,11 +342,11 @@ const ROLE_SETS: number[][] = [
   [3, 3, 3, 3, 3, 3], // Legs A
   [3, 3, 3, 3, 3, 2], // Push B
   [3, 2, 3, 3, 2, 3], // Pull B
-  [3, 3, 3, 3, 3, 3], // Legs B
+  [3, 3, 3, 3, 3, 3], // Upper C — chin-ups override this first slot
 ];
 
 const SESSION_INDEX: Record<SessionKey, number> = {
-  pushA: 0, pullA: 1, legsA: 2, pushB: 3, pullB: 4, legsB: 5,
+  pushA: 0, pullA: 1, legsA: 2, pushB: 3, pullB: 4, upperC: 5,
 };
 
 /**
@@ -415,13 +432,16 @@ const PROGRESS =
 const PULLUP_PROGRESS =
   'Add a rep per cluster only after two sessions where every cluster was 3 clean reps. Never to failure.';
 
-const RETEST: Partial<Record<SessionKey, string>> = {
-  pushA: 'Week 2 weight, stop at 1 rep in reserve.',
-  pullA: 'Stop one rep short of failure on the last cluster.',
-  legsA: 'Week 2 weight, left leg first, stop at 1 rep in reserve.',
-  pushB: 'Week 2 weight, stop at 1 rep in reserve.',
-  pullB: 'Week 2 weight, left arm first, stop at 1 rep in reserve.',
-  legsB: 'Week 2 weight, stop at 1 rep in reserve, then waist and weight on the scale.',
+const RETEST_LAST: Record<string, string> = {
+  incline_db_press: 'Week 2 weight, stop at 1 rep in reserve.',
+  pullup_cluster: 'Stop one rep short of failure on the last cluster.',
+  bulgarian_split_squat: 'Week 2 weight, left leg first, stop at 1 rep in reserve.',
+  db_rdl: 'Week 2 weight, stop at 1 rep in reserve.',
+  goblet_squat: 'Week 2 weight, stop at 1 rep in reserve.',
+  seated_db_press: 'Week 2 weight, stop at 1 rep in reserve.',
+  sa_db_row: 'Week 2 weight, left arm first, stop at 1 rep in reserve.',
+  chinup_cluster: 'Clean reps per cluster. Stop one rep short of failure.',
+  db_lateral: 'Week 2 weight, stop at 1 rep in reserve. Then waist and weight on the scale.',
 };
 
 const buildRow = (
@@ -433,7 +453,11 @@ const buildRow = (
   mode: RirMode,
 ): ProgramExercise => {
   const [id, name, repsSpec, category, equipment, flags, note] = row;
-  const sets = setsFor(setsId, session, index);
+  // Chin-ups are fixed clusters, same counts as pull-ups, even though the
+  // role table gives that slot 3 ordinary sets.
+  const sets = id === 'chinup_cluster'
+    ? (setsId === 'w1' ? 4 : setsId === 'w12' ? 3 : 5)
+    : setsFor(setsId, session, index);
   const pairIndex = Math.floor(index / 2) as 0 | 1 | 2;
   const second = index % 2 === 1;
   const pullup = category === 'pullup';
@@ -445,9 +469,10 @@ const buildRow = (
   const cues = [note, unilateral ? LEFT_CUE : '']
     .filter(Boolean)
     .join(' ');
+  const retestId = anchor || (session === 'upperC' && (id === 'chinup_cluster' || id === 'db_lateral'));
+  const retest = mode === 'deload' && retestId && RETEST_LAST[id] ? ` Last set: ${RETEST_LAST[id]}` : '';
   const deloadCues = mode === 'deload'
-    ? `Deload — ${sets} easy ${sets === 1 ? 'set' : 'sets'}, about 4 reps in reserve.${
-      anchor && RETEST[session] ? ` Last set: ${RETEST[session]}` : ''}`
+    ? `Deload — ${sets} easy ${sets === 1 ? 'set' : 'sets'}, about 4 reps in reserve.${retest}`
     : '';
   return {
     id,
