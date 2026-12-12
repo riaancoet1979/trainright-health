@@ -4,9 +4,15 @@
 
 /**
  * The six sessions of the kettlebell and dumbbell block, in training order:
- * Push A → Pull A → Legs A → Push B → Pull B → Legs B.
+ * Push A → Pull A → Legs → Push B → Pull B → Upper C.
  */
-export type SessionKey = 'pushA' | 'pullA' | 'legsA' | 'pushB' | 'pullB' | 'legsB';
+export type SessionKey = 'pushA' | 'pullA' | 'legsA' | 'pushB' | 'pullB' | 'upperC';
+
+/**
+ * Saturday of the first KB & DB block was Legs B. Kept so a stored log from
+ * that week still type-checks. Lookups map it onto Upper C.
+ */
+export type PreviousKbDbDayKey = 'legsB';
 
 /**
  * Garage Block 12 session keys (Push / Pull / Legs / Upper / Lower).
@@ -26,10 +32,10 @@ export type GarageDayKey = 'push' | 'pull' | 'legs' | 'upper' | 'lower';
 export type LegacyDayKey = 'mon' | 'tue' | 'thu' | 'sat';
 
 /**
- * Storage-tolerant union: the six current keys, the five Garage Block 12
- * keys, and the four calisthenics weekday keys.
+ * Storage-tolerant union: the six current keys, Legs B from the first KB & DB
+ * block, the five Garage Block 12 keys, and the four calisthenics weekday keys.
  */
-export type DayKey = SessionKey | GarageDayKey | LegacyDayKey;
+export type DayKey = SessionKey | PreviousKbDbDayKey | GarageDayKey | LegacyDayKey;
 
 export type Readiness = 'green' | 'yellow' | 'red';
 
@@ -38,7 +44,8 @@ export type DayType = 'training' | 'rest';
 
 /**
  * Rotation-model session labels.
- * A=Push A, B=Pull A, C=Legs A, D=Push B, E=Pull B, F=Legs B.
+ * A=Push A, B=Pull A, C=Legs, D=Push B, E=Pull B, F=Upper C.
+ * legsB (the old Saturday) shares F so a stored Legs B log still rotates.
  * The schedule rotates A→F regardless of weekday. Older day keys map into
  * the same space so the rotation never sees an undefined letter.
  */

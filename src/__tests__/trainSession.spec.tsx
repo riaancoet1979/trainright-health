@@ -124,13 +124,13 @@ describe('Train tab — KB & DB 12', () => {
     expect(container.textContent).toContain('Programme notes');
   });
 
-  it('shows a rest day on Sunday, and Push B on Thursday', () => {
+  it('shows a rest day on Saturday, and Upper C on Sunday', () => {
     setProgramStartDate('2026-06-08');
-    mount(new Date('2026-06-14T09:00:00')); // Sun
+    mount(new Date('2026-06-13T09:00:00')); // Sat
     expect(container.textContent).toContain('Rest day');
     act(() => { root.unmount(); });
-    mount(new Date('2026-06-11T09:00:00')); // Thu
-    expect(container.textContent).toContain('Push B');
+    mount(new Date('2026-06-14T09:00:00')); // Sun
+    expect(container.textContent).toContain('Upper C');
     expect(container.textContent).not.toContain('Rest day');
   });
 

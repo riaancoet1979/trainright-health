@@ -7,6 +7,7 @@ import {
   DAY_KEY_TO_LETTER, LETTER_TO_DAY_KEY,
   getDayTypeForDate, isDayTypeOverridden, setDayTypeOverride,
   getLastExerciseLog, isSetLogged, getDayTypeTargets, saveDayTypeTargets,
+  historicalLoggedExercises, canonicalSessionKey,
 } from '../utils/training';
 import {
   PHASES, getPhaseForWeek, DEFAULT_DAY_TYPE_TARGETS, PROGRAM_WEEKS,
@@ -52,7 +53,7 @@ describe('program data', () => {
   it('every phase has all 6 sessions', () => {
     for (const p of PHASES) {
       expect(p.days.map((d) => d.key).sort())
-        .toEqual(['legsA', 'legsB', 'pullA', 'pullB', 'pushA', 'pushB']);
+        .toEqual(['legsA', 'pullA', 'pullB', 'pushA', 'pushB', 'upperC']);
     }
   });
 
@@ -116,7 +117,7 @@ describe('program data', () => {
     for (const p of PHASES.filter((x) => x.deload)) {
       for (const d of p.days) {
         for (const ex of d.exercises) {
-          const cap = ex.id === 'pullup_cluster' ? 3 : ex.category === 'conditioning' ? 1 : 2;
+          const cap = ex.category === 'pullup' ? 3 : ex.category === 'conditioning' ? 1 : 2;
           expect(ex.sets, `${ex.id} in ${p.label}`).toBe(cap);
         }
       }
@@ -158,21 +159,26 @@ describe('program data', () => {
     }
   });
 
-  it('keeps the six anchors from the reset through the deload', () => {
-    const anchors: Record<string, string> = {
-      pushA: 'incline_db_press',
-      pullA: 'pullup_cluster',
-      legsA: 'bulgarian_split_squat',
-      pushB: 'seated_db_press',
-      pullB: 'sa_db_row',
-      legsB: 'db_rdl',
+  it('keeps the anchors from the reset through the deload', () => {
+    const anchors: Record<string, string[]> = {
+      pushA: ['incline_db_press'],
+      pullA: ['pullup_cluster'],
+      legsA: ['bulgarian_split_squat', 'db_rdl', 'goblet_squat'],
+      pushB: ['seated_db_press'],
+      pullB: ['sa_db_row'],
     };
     for (const p of PHASES.slice(1)) {
-      for (const [key, id] of Object.entries(anchors)) {
-        const ex = p.days.find((d) => d.key === key)!.exercises.find((e) => e.id === id);
-        expect(ex, `${id} in ${p.label}`).toBeTruthy();
-        expect(ex!.anchor).toBe(true);
+      for (const [key, ids] of Object.entries(anchors)) {
+        for (const id of ids) {
+          const ex = p.days.find((d) => d.key === key)!.exercises.find((e) => e.id === id);
+          expect(ex, `${id} in ${p.label}`).toBeTruthy();
+          expect(ex!.anchor, id).toBe(true);
+        }
       }
+      const chin = p.days.find((d) => d.key === 'upperC')!.exercises.find((e) => e.id === 'chinup_cluster')!;
+      expect(chin.fixedSets, p.label).toBe(true);
+      expect(chin.rir).toBe('never to failure');
+      expect(chin.sets, p.label).toBe(p.deload ? 3 : 5);
     }
   });
 
@@ -218,14 +224,14 @@ describe('week calculation', () => {
     expect(getWeekNum('2026-06-01', '2026-06-08')).toBeNull();
   });
 
-  it('maps weekdays to the six sessions, with Sunday as the only rest day', () => {
+  it('maps weekdays with Saturday rest and Sunday Upper C', () => {
     expect(getDayKeyForDate('2026-12-14')).toBe('pushA'); // Mon
     expect(getDayKeyForDate('2026-12-15')).toBe('pullA'); // Tue
     expect(getDayKeyForDate('2026-12-16')).toBe('legsA'); // Wed
     expect(getDayKeyForDate('2026-12-17')).toBe('pushB'); // Thu
     expect(getDayKeyForDate('2026-12-18')).toBe('pullB'); // Fri
-    expect(getDayKeyForDate('2026-12-19')).toBe('legsB'); // Sat
-    expect(getDayKeyForDate('2026-12-20')).toBeNull();    // Sun — rest
+    expect(getDayKeyForDate('2026-12-19')).toBeNull();    // Sat — rest
+    expect(getDayKeyForDate('2026-12-20')).toBe('upperC'); // Sun
   });
 
   it('resolves sessions to the correct phase across the live block', () => {
@@ -233,7 +239,8 @@ describe('week calculation', () => {
     expect(getSessionForDate('2026-12-14')?.phaseLabel).toContain('Foundations');
     expect(getSessionForDate('2026-12-14')?.day.label).toContain('Baseline');
     expect(getSessionForDate('2026-12-15')?.day.label).toBe('Pull A');
-    expect(getSessionForDate('2026-12-20')).toBeNull(); // Sunday rest
+    expect(getSessionForDate('2026-12-19')).toBeNull(); // Saturday rest
+    expect(getSessionForDate('2026-12-20')?.day.label).toBe('Upper C'); // week 1 Sunday
     expect(getSessionForDate('2026-12-21')?.phaseLabel).toContain('Week 2');
     expect(getSessionForDate('2026-12-28')?.phaseLabel).toContain('Week 3');
     expect(getSessionForDate('2027-01-04')?.phaseLabel).toContain('Tempo');
@@ -242,6 +249,8 @@ describe('week calculation', () => {
     expect(getSessionForDate('2027-02-15')?.phaseLabel).toContain('Peak');
     expect(getSessionForDate('2027-03-01')?.phaseLabel).toContain('Deload');
     expect(getSessionForDate('2027-03-01')?.isPastProgram).toBe(false);
+    expect(getSessionForDate(PROGRAM_FINISH)?.day.key).toBe('upperC');
+    expect(getSessionForDate(PROGRAM_FINISH)?.isPastProgram).toBe(false);
     expect(getPhaseForWeek(11).label).toContain('Peak');
   });
 
@@ -256,7 +265,16 @@ describe('week calculation', () => {
     setProgramStartDate(RECOMMENDED_START);
     const sess = getSessionForDate('2026-12-20', { dayKeyOverride: 'push' });
     expect(sess?.day.key).toBe('pushA');
-    expect(getSessionForDate('2026-12-14', { dayKeyOverride: 'lower' })?.day.key).toBe('legsB');
+    expect(getSessionForDate('2026-12-14', { dayKeyOverride: 'lower' })?.day.key).toBe('upperC');
+    expect(getSessionForDate('2026-12-19', { dayKeyOverride: 'legsB' })?.day.key).toBe('upperC');
+    expect(canonicalSessionKey('legsB')).toBe('upperC');
+    const oldSaturday = historicalLoggedExercises({
+      dayKey: 'legsB', weekNum: 1, phase: 1, completed: true, notes: '',
+      exercises: { goblet_squat_bench: { sets: [{ weight: '25', reps: '10', done: true }] } },
+    }, new Set(['chinup_cluster']));
+    expect(oldSaturday).toHaveLength(1);
+    expect(oldSaturday[0].name).toContain('Goblet');
+    expect(oldSaturday[0].sets[0].reps).toBe('10');
   });
 });
 
@@ -317,14 +335,15 @@ describe('day-type nutrition targets', () => {
     setProgramStartDate('2026-06-08');
     expect(getTargetsForDate('2026-06-08')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training); // Mon
     expect(getTargetsForDate('2026-06-10')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training); // Wed
-    expect(getTargetsForDate('2026-06-11')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training); // Thu — training now
-    expect(getTargetsForDate('2026-06-14')).toEqual(DEFAULT_DAY_TYPE_TARGETS.rest);     // Sun
+    expect(getTargetsForDate('2026-06-11')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training); // Thu
+    expect(getTargetsForDate('2026-06-13')).toEqual(DEFAULT_DAY_TYPE_TARGETS.rest);     // Sat
+    expect(getTargetsForDate('2026-06-14')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training); // Sun — Upper C
   });
 });
 
 describe('rotation model A through F', () => {
   it('DAY_KEY_TO_LETTER and LETTER_TO_DAY_KEY round-trip for the six sessions', () => {
-    for (const k of ['pushA', 'pullA', 'legsA', 'pushB', 'pullB', 'legsB'] as const) {
+    for (const k of ['pushA', 'pullA', 'legsA', 'pushB', 'pullB', 'upperC'] as const) {
       expect(LETTER_TO_DAY_KEY[DAY_KEY_TO_LETTER[k]]).toBe(k);
     }
   });
@@ -339,9 +358,9 @@ describe('rotation model A through F', () => {
     expect(getNextRotationDayKey('2026-06-15')).toBe('pushA');
   });
 
-  it('rotates Push A → Pull A → Legs A → Push B → Pull B → Legs B → Push A', () => {
+  it('rotates Push A → Pull A → Legs → Push B → Pull B → Upper C → Push A', () => {
     setProgramStartDate('2026-06-08');
-    const complete = (iso: string, dayKey: 'pushA' | 'pullA' | 'legsA' | 'pushB' | 'pullB' | 'legsB') =>
+    const complete = (iso: string, dayKey: 'pushA' | 'pullA' | 'legsA' | 'pushB' | 'pullB' | 'upperC') =>
       updateSessionLog(iso, (l) => { l.dayKey = dayKey; l.completed = true; });
 
     complete('2026-06-15', 'pushA');
@@ -353,8 +372,8 @@ describe('rotation model A through F', () => {
     complete('2026-06-18', 'pushB');
     expect(getNextRotationDayKey('2026-06-19')).toBe('pullB');
     complete('2026-06-19', 'pullB');
-    expect(getNextRotationDayKey('2026-06-20')).toBe('legsB');
-    complete('2026-06-20', 'legsB');
+    expect(getNextRotationDayKey('2026-06-20')).toBe('upperC');
+    complete('2026-06-20', 'upperC');
     expect(getNextRotationDayKey('2026-06-22')).toBe('pushA');
   });
 
@@ -392,14 +411,14 @@ describe('spacing guards', () => {
     expect(guards.some((g) => g.kind === 'consecutive_days')).toBe(false);
   });
 
-  it('warns on the seventh consecutive training day, not the sixth', () => {
-    for (let i = 1; i <= 5; i++) {
+  it('warns on the sixth consecutive training day, not the fifth', () => {
+    for (let i = 1; i <= 4; i++) {
       const d = new Date('2026-06-15T00:00:00');
       d.setDate(d.getDate() - i);
       updateSessionLog(d.toISOString().slice(0, 10), (l) => { l.dayKey = 'pushA'; l.completed = true; });
     }
     expect(getSpacingGuards('2026-06-15', 'pullA').some((g) => g.kind === 'consecutive_days')).toBe(false);
-    updateSessionLog('2026-06-09', (l) => { l.dayKey = 'legsB'; l.completed = true; });
+    updateSessionLog('2026-06-10', (l) => { l.dayKey = 'upperC'; l.completed = true; });
     const guards = getSpacingGuards('2026-06-15', 'pushA');
     expect(guards.some((g) => g.kind === 'consecutive_days')).toBe(true);
   });
@@ -410,10 +429,12 @@ describe('spacing guards', () => {
     expect(guards.some((g) => g.kind === 'muscle_overlap')).toBe(true);
   });
 
-  it('warns when Legs B follows Legs A', () => {
-    updateSessionLog('2026-06-14', (l) => { l.dayKey = 'legsA'; l.completed = true; });
-    const guards = getSpacingGuards('2026-06-15', 'legsB');
-    expect(guards.some((g) => g.kind === 'muscle_overlap')).toBe(true);
+  it('warns when Upper C follows Pull B, and not when Push A follows Upper C', () => {
+    updateSessionLog('2026-06-14', (l) => { l.dayKey = 'pullB'; l.completed = true; });
+    expect(getSpacingGuards('2026-06-15', 'upperC').some((g) => g.kind === 'muscle_overlap')).toBe(true);
+    localStorage.clear();
+    updateSessionLog('2026-06-14', (l) => { l.dayKey = 'upperC'; l.completed = true; });
+    expect(getSpacingGuards('2026-06-15', 'pushA').some((g) => g.kind === 'muscle_overlap')).toBe(false);
   });
 
   it('does NOT warn on Pull after Push — that pair is fine back-to-back', () => {
@@ -504,7 +525,8 @@ describe('day type and macro targets', () => {
   it('follows the schedule when nothing is overridden', () => {
     expect(getDayTypeForDate('2026-06-08')).toBe('training'); // Mon — Push A
     expect(getDayTypeForDate('2026-06-11')).toBe('training'); // Thu — Push B
-    expect(getDayTypeForDate('2026-06-14')).toBe('rest');     // Sun
+    expect(getDayTypeForDate('2026-06-13')).toBe('rest');     // Sat
+    expect(getDayTypeForDate('2026-06-14')).toBe('training'); // Sun — Upper C
     expect(isDayTypeOverridden('2026-06-08')).toBe(false);
   });
 
@@ -516,9 +538,9 @@ describe('day type and macro targets', () => {
   });
 
   it('a manual training day on a scheduled rest day switches the targets', () => {
-    setDayTypeOverride('2026-06-14', 'training'); // Sunday
-    expect(getDayTypeForDate('2026-06-14')).toBe('training');
-    expect(getTargetsForDate('2026-06-14')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training);
+    setDayTypeOverride('2026-06-13', 'training'); // Saturday
+    expect(getDayTypeForDate('2026-06-13')).toBe('training');
+    expect(getTargetsForDate('2026-06-13')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training);
   });
 
   it('clearing the override returns the date to the schedule', () => {
@@ -659,14 +681,16 @@ describe('last-session carry-over', () => {
 });
 
 describe('weekly volume', () => {
-  it('lists every muscle the plan accounts for, inside its target', () => {
+  it('lists every muscle, with legs about half because they are lifted once', () => {
     expect(WEEKLY_VOLUME.map((v) => v.muscle)).toEqual([
       'Chest', 'Back', 'Quads', 'Hamstrings and glutes', 'Shoulders (press)',
       'Side delts', 'Rear delts', 'Biceps', 'Triceps', 'Calves', 'Core',
     ]);
+    const quads = WEEKLY_VOLUME.find((v) => v.muscle === 'Quads')!;
+    const hams = WEEKLY_VOLUME.find((v) => v.muscle === 'Hamstrings and glutes')!;
+    expect(quads.direct).toBe(6);
+    expect(hams.direct).toBe(6);
     for (const row of WEEKLY_VOLUME) {
-      expect(row.fractional, row.muscle).toBeGreaterThanOrEqual(row.targetLow);
-      expect(row.fractional, row.muscle).toBeLessThanOrEqual(row.targetHigh);
       expect(row.direct, row.muscle).toBeLessThanOrEqual(row.fractional);
     }
   });

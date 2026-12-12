@@ -21,18 +21,17 @@ import { writeStore } from '../sync/writeStore';
 export const TRAINING_KEY = 'health_training_v1';
 
 /**
- * Natural weekday → session. Six training days and Sunday rest, which is
- * the spacing KB & DB 12 is written around:
- * Push A, Pull A, Legs A, Push B, Pull B, Legs B, rest.
+ * Natural weekday → session. Saturday is the rest day. Sunday is Upper C.
+ * Push A, Pull A, Legs, Push B, Pull B, rest, Upper C.
  */
 const DAY_INDEX: Record<number, DayKey | null> = {
-  0: null,     // Sun — rest
+  0: 'upperC', // Sun — training
   1: 'pushA',
   2: 'pullA',
   3: 'legsA',
   4: 'pushB',
   5: 'pullB',
-  6: 'legsB',
+  6: null,     // Sat — rest
 };
 
 /**
@@ -45,11 +44,13 @@ const PREVIOUS_SESSION_ALIAS: Record<string, SessionKey> = {
   pull: 'pullA',
   legs: 'legsA',
   upper: 'pushB',
-  lower: 'legsB',
+  lower: 'upperC',
   mon: 'legsA',
   tue: 'pullA',
   thu: 'pushA',
-  sat: 'legsB',
+  sat: 'upperC',
+  // First KB & DB block: Saturday was Legs B.
+  legsB: 'upperC',
 };
 
 /** Current session key, or the nearest one when the stored key is from an older block. */
@@ -166,6 +167,8 @@ export const DAY_KEY_TO_LETTER: Record<DayKey, SessionLetter> = {
   legsA: 'C',
   pushB: 'D',
   pullB: 'E',
+  upperC: 'F',
+  // Previous Saturday. Same slot as Upper C so the rotation does not stall.
   legsB: 'F',
   // Garage Block 12, read-only
   push: 'A',
@@ -186,7 +189,7 @@ export const LETTER_TO_DAY_KEY: Record<SessionLetter, DayKey> = {
   C: 'legsA',
   D: 'pushB',
   E: 'pullB',
-  F: 'legsB',
+  F: 'upperC',
 };
 
 /**
@@ -198,7 +201,7 @@ export const LEGACY_DAY_KEY_MAP: Record<LegacyDayKey, SessionKey> = {
   mon: 'legsA',
   tue: 'pullA',
   thu: 'pushA',
-  sat: 'legsB',
+  sat: 'upperC',
 };
 
 const ROTATION_ORDER: SessionLetter[] = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -208,9 +211,9 @@ const loggedLetter = (log: SessionLog): SessionLetter =>
   DAY_KEY_TO_LETTER[log.dayKeyOverride ?? log.dayKey];
 
 /**
- * Suggest the next session in Push A → Pull A → Legs A → Push B → Pull B →
- * Legs B rotation, from the most recent COMPLETED log strictly before
- * `beforeDate`. With no history, start at Push A. After Legs B, cycle back.
+ * Suggest the next session in Push A → Pull A → Legs → Push B → Pull B →
+ * Upper C rotation, from the most recent COMPLETED log strictly before
+ * `beforeDate`. With no history, start at Push A. After Upper C, cycle back.
  */
 export const getNextRotationDayKey = (beforeDate: Date | string): DayKey => {
   const td = getTrainingData();
@@ -239,13 +242,15 @@ const addDays = (iso: string, n: number): string => {
 /**
  * Same-muscle pairs. The week already separates them (Push A on Monday and
  * Push B on Thursday, and the same for pull and legs), so this only fires
- * when the two versions of one day are trained back to back. Push after pull
- * is the plan and is not flagged.
+ * when the two versions of one day are trained back to back. Sunday Upper C
+ * into Monday Push A is the plan, so that pair is not flagged. Pull B into
+ * Upper C is not: Saturday sits between them.
  */
 const OVERLAP_PAIRS: Array<[SessionLetter, SessionLetter]> = [
   ['A', 'D'], // Push A ↔ Push B
   ['B', 'E'], // Pull A ↔ Pull B
-  ['C', 'F'], // Legs A ↔ Legs B
+  ['D', 'F'], // Push B ↔ Upper C
+  ['E', 'F'], // Pull B ↔ Upper C
 ];
 
 const overlaps = (a: SessionLetter, b: SessionLetter): boolean =>
@@ -254,9 +259,9 @@ const overlaps = (a: SessionLetter, b: SessionLetter): boolean =>
 /**
  * Coaching warnings (not hard blocks) for the spacing of the planned session
  * relative to recent history. Surfaces three patterns:
- *  - consecutive_days: about to log a SEVENTH consecutive training day. Six
- *    in a row (Monday to Saturday) is the plan, so warning earlier would fire
- *    every single week. Sunday is the rest day.
+ *  - consecutive_days: about to log a SIXTH consecutive training day. Five
+ *    in a row (Monday to Friday) is the plan. Saturday is the rest day, and
+ *    Sunday’s Upper C starts again after that rest.
  *  - muscle_overlap: today repeats muscles trained yesterday (see OVERLAP_PAIRS)
  *  - high_weekly_volume: would be the 7th completed session in the last 7 days.
  *    Six is the plan, so the threshold sits above it.
@@ -274,14 +279,14 @@ export const getSpacingGuards = (
     return l && l.completed ? l : undefined;
   };
 
-  // 1) Consecutive days. Six in a row is the plan (Mon–Sat). Seven is not —
-  // that means training through Sunday.
-  const prior = [1, 2, 3, 4, 5, 6].map((n) => wasCompletedOn(addDays(today, -n)));
+  // 1) Consecutive days. Five in a row is the plan (Mon–Fri). Six means
+  // training on Saturday as well.
+  const prior = [1, 2, 3, 4, 5].map((n) => wasCompletedOn(addDays(today, -n)));
   const d1 = prior[0];
   if (prior.every(Boolean)) {
     out.push({
       kind: 'consecutive_days',
-      message: '7th consecutive training day — Sunday is the rest day for a reason.',
+      message: '6th consecutive training day — Saturday is the rest day.',
     });
   }
 

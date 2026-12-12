@@ -31,6 +31,22 @@ export const LEGACY_EXERCISE_NAMES: Record<string, string> = {
   sl_calf_raise: 'Single-Leg Dumbbell Calf Raise',
   // Calisthenics Foundation 16 and older TrainRight imports.
   single_arm_row: 'Single-arm row',
+  // Saturday of the first KB & DB block was Legs B. These ids are no longer
+  // on Saturday, so a stored log renders them from here.
+  goblet_squat_bench: 'Goblet squat to a bench',
+  goblet_heels: 'Heel-elevated goblet squat',
+  step_up: 'Step-up',
+  sl_calf: 'Single-leg calf raise',
+  sl_bridge: 'Single-leg glute bridge',
+  reverse_lunge: 'Reverse lunge',
+  walking_lunge: 'Walking lunge',
+  sl_hip_thrust: 'Single-leg hip thrust',
+  sl_rdl: 'Single-leg DB Romanian deadlift',
+  kickstand_rdl: 'Kickstand DB Romanian deadlift',
+  ham_walkout: 'Hamstring walk-out',
+  kb_swing: 'Kettlebell swing',
+  double_kb_squat: 'Double kettlebell front squat',
+  rack_carry: 'Rack carry',
   band_pullup: 'Band pull-up',
   hollow_rock: 'Hollow rock',
   pushup: 'Push-up',

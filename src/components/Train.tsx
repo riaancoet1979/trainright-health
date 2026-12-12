@@ -72,9 +72,9 @@ const Train = ({ selectedDate, onUpdate }: TrainProps) => {
           <Dumbbell className="w-6 h-6" /> {PROGRAM_NAME}
         </h2>
         <p className="text-gray-600 dark:text-gray-300 mb-4">
-          12-week kettlebell and dumbbell block. Six days a week — Push, Pull
-          and Legs, each twice — about 40 minutes, Sunday off. Week 1 Monday
-          is a baseline test, then the exercises change every two weeks.
+          12-week kettlebell and dumbbell block. Monday to Friday, Saturday
+          off, Sunday upper — about 40 minutes. Legs are lifted once. Week 1
+          Monday is a baseline test, then the exercises change every two weeks.
           Start Monday 14 December 2026 and the block closes Sunday 7 March
           2027. The date snaps to that week’s Monday.
         </p>
@@ -1038,12 +1038,12 @@ const CoachNotesBanner = () => {
         <div className="flex-1">
           <div className="font-semibold mb-1">Coach notes — {PROGRAM_NAME}</div>
           <ul className="list-disc ml-4 space-y-0.5 text-[13px]">
-            <li>Six sessions rotate <strong>Push A → Pull A → Legs A → Push B → Pull B → Legs B</strong>. Sunday is the rest day. The picker highlights what’s next.</li>
+            <li>Six sessions rotate <strong>Push A → Pull A → Legs → Push B → Pull B → Upper C</strong>. Legs are once a week. Saturday is the rest day. Sunday is Upper C. The picker highlights what’s next.</li>
             <li>Pairs A, B and C, then a finisher. About 40 minutes. If you run late, cut the finisher first.</li>
             <li>Log <strong>weight × reps × RIR</strong> on every set. The six anchors are how you see progress.</li>
             <li>Ticking a set starts that exercise’s own rest timer — about 20 seconds inside a pair, then the longer rest.</li>
             <li>Pull-ups are clusters — <strong>never to failure</strong>. Left side first on anything single-arm or single-leg.</li>
-            <li>Sunday is a rest day for nutrition too. Protein stays put — carbs are what moves.</li>
+            <li>Saturday is the rest day for nutrition too. Protein stays put — carbs are what moves.</li>
           </ul>
         </div>
         <button
