@@ -50,7 +50,7 @@ describe('runMigrations', () => {
     expect(raw).not.toBeNull();
     const meta = JSON.parse(raw!);
     expect(meta.versions.nutrition_tracker_daily_entries).toBe(1);
-    expect(meta.versions.health_training_v1).toBe(2);
+    expect(meta.versions.health_training_v1).toBe(3);
   });
 
   it('does not roll back an already-recorded higher version', () => {
@@ -210,5 +210,64 @@ describe('health_training_v1 v1→v2 day-key migration', () => {
     }));
     runMigrations();
     expect(localStorage.getItem(TRAINING)).toBeNull();
+  });
+});
+
+describe('health_training_v1 v2→v3 programme migration', () => {
+  const TRAINING = 'health_training_v1';
+
+  const seed = (data: Record<string, unknown>) => {
+    localStorage.setItem(TRAINING, JSON.stringify(data));
+    localStorage.setItem('health_schema_meta', JSON.stringify({
+      versions: { health_training_v1: 2 },
+    }));
+  };
+
+  it('moves a Garage Block 12 start date onto 14 Dec 2026 and keeps every log', () => {
+    seed({
+      programStartDate: '2026-09-14',
+      bodyMetrics: [{ date: '2026-10-01', weight: 80 }],
+      logs: {
+        '2026-09-14': {
+          dayKey: 'push', weekNum: 1, phase: 1, completed: true, notes: 'heavy bench',
+          exercises: { bb_bench: { sets: [{ weight: '80', reps: '6', rir: '2', done: true }] } },
+        },
+      },
+    });
+    runMigrations();
+    const d = JSON.parse(localStorage.getItem(TRAINING)!);
+    expect(d.programStartDate).toBe('2026-12-14');
+    expect(d.logs['2026-09-14'].dayKey).toBe('push');
+    expect(d.logs['2026-09-14'].notes).toBe('heavy bench');
+    expect(d.logs['2026-09-14'].exercises.bb_bench.sets[0].weight).toBe('80');
+    expect(d.bodyMetrics).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem('health_schema_meta')!).versions.health_training_v1).toBe(3);
+  });
+
+  it('leaves a start date outside the old block, and a date already on the new block', () => {
+    seed({ programStartDate: '2026-06-08', logs: { '2026-06-08': { dayKey: 'push', exercises: {} } } });
+    runMigrations();
+    expect(JSON.parse(localStorage.getItem(TRAINING)!).programStartDate).toBe('2026-06-08');
+
+    localStorage.clear();
+    seed({ programStartDate: '2026-12-14', logs: {} });
+    runMigrations();
+    expect(JSON.parse(localStorage.getItem(TRAINING)!).programStartDate).toBe('2026-12-14');
+  });
+
+  it('is idempotent and does not rewrite Garage day keys', () => {
+    seed({
+      programStartDate: '2026-09-21',
+      logs: { '2026-09-21': { dayKey: 'pull', dayKeyOverride: 'upper', notes: 'kept', exercises: {} } },
+    });
+    runMigrations();
+    const once = localStorage.getItem(TRAINING);
+    localStorage.setItem('health_schema_meta', JSON.stringify({ versions: { health_training_v1: 2 } }));
+    runMigrations();
+    expect(localStorage.getItem(TRAINING)).toBe(once);
+    const log = JSON.parse(once!).logs['2026-09-21'];
+    expect(log.dayKey).toBe('pull');
+    expect(log.dayKeyOverride).toBe('upper');
+    expect(log.notes).toBe('kept');
   });
 });

@@ -70,18 +70,13 @@ describe('H-02 acute symptom screen forces RED', () => {
 // ─────────────────────────────────────────────────────────────────
 
 const blockCPull = () => {
-  // Addressed by LABEL, not by week number — the block length moved from 16
-  // weeks to 12 and week 13 stopped existing, which silently broke this.
-  const phase = PHASES.find((p) => p.label.startsWith('Block C'))!;
-  return phase.days.find((d) => d.key === 'pull')!;
+  const phase = PHASES.find((p) => p.label.includes('Peak'))!;
+  return phase.days.find((d) => d.key === 'pullA')!;
 };
 
 describe('H-03 prerequisite gating', () => {
-  // The gating ENGINE is retained (it is how a future strict-pull-up track
-  // would be reintroduced), but Garage Block 12 declares no prerequisites:
-  // pull-ups are bodyweight clusters from week 1, gated by the cluster rule
-  // rather than by a capacity test. These tests pin that down so a stray
-  // prerequisite cannot appear unnoticed.
+  // The gating engine stays, but this block declares no prerequisites:
+  // pull-ups are bodyweight clusters, never a capacity test.
   it('no exercise in the programme declares a prerequisite', () => {
     for (const p of PHASES) {
       for (const d of p.days) {
@@ -151,11 +146,10 @@ describe('M-05 coach progression requires ALL sets at top', () => {
     // Bake two band_pullup sessions where only 3 of the 4 prescribed sets are done.
     const partial = (date: string) => updateSessionLog(date, (l) => {
       l.completed = true;
-      l.exercises['bb_row'] = {
+      l.exercises['chest_supported_row'] = {
         sets: [
-          { weight: '60', reps: '10', done: true },
-          { weight: '60', reps: '10', done: true },
-          { weight: '60', reps: '10', done: true },
+          { weight: '24', reps: '12', done: true },
+          { weight: '24', reps: '12', done: true },
           { weight: '', reps: '', done: false },
         ],
       };
@@ -163,7 +157,7 @@ describe('M-05 coach progression requires ALL sets at top', () => {
     partial('2026-04-14'); // week 2 Tue — Pull
     partial('2026-04-21'); // week 3 Tue — Pull
     const review = weeklyReview('2026-04-23'); // sometime in week 3
-    const recommends = review.exerciseRecs.find((r) => r.exerciseName.includes('Row'));
+    const recommends = review.exerciseRecs.find((r) => r.exerciseName.toLowerCase().includes('row'));
     expect(recommends).toBeUndefined();
   });
 
@@ -171,14 +165,14 @@ describe('M-05 coach progression requires ALL sets at top', () => {
     setProgramStartDate('2026-04-06');
     const full = (date: string) => updateSessionLog(date, (l) => {
       l.completed = true;
-      l.exercises['bb_row'] = {
-        sets: Array.from({ length: 4 }, () => ({ weight: '60', reps: '10', done: true })),
+      l.exercises['chest_supported_row'] = {
+        sets: Array.from({ length: 3 }, () => ({ weight: '24', reps: '12', done: true })),
       };
     });
     full('2026-04-14');
     full('2026-04-21');
     const review = weeklyReview('2026-04-23');
-    const recommends = review.exerciseRecs.find((r) => r.exerciseName.includes('Row'));
+    const recommends = review.exerciseRecs.find((r) => r.exerciseName.toLowerCase().includes('row'));
     expect(recommends).toBeDefined();
     expect(recommends!.action).toBe('progress');
   });
@@ -302,7 +296,7 @@ describe('per-date day-key override', () => {
     // 2026-06-07 is a Sunday but the user wants to do Monday's workout.
     const sess = getSessionForDate('2026-06-07', { dayKeyOverride: 'push' });
     expect(sess).not.toBeNull();
-    expect(sess!.day.key).toBe('push');
+    expect(sess!.day.key).toBe('pushA');
     expect(sess!.weekNum).toBeGreaterThan(0);
   });
 
@@ -318,8 +312,8 @@ describe('per-date day-key override', () => {
     // 2026-04-13 is a Monday (Push) — override to load Pull instead.
     const natural = getSessionForDate('2026-04-13');
     const overridden = getSessionForDate('2026-04-13', { dayKeyOverride: 'pull' });
-    expect(natural?.day.key).toBe('push');
-    expect(overridden?.day.key).toBe('pull');
+    expect(natural?.day.key).toBe('pushA');
+    expect(overridden?.day.key).toBe('pullA');
   });
 
   it('weeklyReview honors override — Sunday completion counts as planned + completed', async () => {
@@ -334,8 +328,8 @@ describe('per-date day-key override', () => {
       l.readiness = 'green';
     });
     const review = weeklyReview('2026-04-19');
-    // Natural week has 5 planned (push/pull/legs/upper/lower) + 1 override = 6.
-    expect(review.sessionsPlanned).toBe(6);
+    // Natural week has 6 planned (Mon–Sat) + 1 Sunday override = 7.
+    expect(review.sessionsPlanned).toBe(7);
     expect(review.sessionsCompleted).toBeGreaterThanOrEqual(1);
   });
 });

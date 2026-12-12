@@ -1,9 +1,9 @@
 # TrainRight Health
 
-The combined health app: **TrainRight** (16-week training program) + **Nutrition & Activity Tracker** merged into one React + TypeScript PWA.
+The combined health app: **TrainRight** (training programme) + **Nutrition & Activity Tracker** merged into one React + TypeScript PWA.
 
 ## What was merged
-- Training: 16-week "Garage Block 16" programme (see PROGRAM.md) — 5 days/week, Push / Pull / Legs / Upper / Lower, every muscle twice. Per-set weight, reps and RIR logging; a note per exercise; Green/Yellow/Red readiness that auto-adjusts volume; a wall-clock rest timer driven by each exercise's own prescription; bodyweight log; last-session placeholders (no phantom logs).
+- Training: 12-week **KB & DB 12** (see PROGRAM.md) — 6 days/week, Push / Pull / Legs twice, about 40 minutes, Sunday rest. Dumbbells and two 10 kg kettlebells. Per-set weight, reps and RIR logging; a note per exercise; Green/Yellow/Red readiness that auto-adjusts volume; a wall-clock rest timer driven by each exercise's own prescription; bodyweight log; last-session placeholders (no phantom logs). Garage Block 12 (the previous 5-day barbell block, Sep–Dec 2026) is kept only as history: its logs still open, and they are no longer in the active plan.
 - Nutrition: everything from the original tracker (SA food database, calendar, analytics, pushups, steps, achievements) — now with **training-day vs rest-day macro targets** that switch automatically.
 - Migration: Settings -> "Program & nutrition targets" -> import old TrainRight (`trainright_v1` JSON) and full nutrition backups.
 

@@ -17,16 +17,15 @@ import { format } from 'date-fns';
 export const SCHEMA_META_KEY = 'health_schema_meta';
 
 /**
- * Stores tracked by the migration runner. The current shape of every store
- * is version 1. To add a v1→v2 migration: bump the value here and add the
- * matching entry to MIGRATIONS below.
+ * Stores tracked by the migration runner. To add a migration: bump the value
+ * here and add the matching entry to MIGRATIONS below.
  */
 export const LATEST_SCHEMA_VERSIONS: Record<string, number> = {
   nutrition_tracker_user_settings: 1,
   nutrition_tracker_custom_foods: 1,
   nutrition_tracker_daily_entries: 1,
   nutrition_tracker_achievements: 1,
-  health_training_v1: 2,
+  health_training_v1: 3,
   health_metrics_v1: 1,
   trainright_body_stats: 1,
 };
@@ -116,6 +115,38 @@ export const migrateTrainingV1toV2 = (raw: unknown): unknown => {
 };
 
 /**
+ * health_training_v1 v2 → v3 — Garage Block 12 → KB & DB 12.
+ *
+ * Does not rewrite day keys or exercise logs. Garage keys (`push`, `pull`,
+ * `legs`, `upper`, `lower`) and the older weekday keys stay on the log so a
+ * past session still says what was trained, and DayKey stays a tolerant union
+ * so a device that has not updated yet still syncs. The sets themselves are
+ * untouched.
+ *
+ * The one field that moves is `programStartDate`, and only when it still
+ * points at the Garage Block 12 window (14 Sep 2026 up to, but not including,
+ * 14 Dec 2026). That window is over; leaving the old anchor in place would
+ * open 14 Dec as week 14 of a 12-week block. Logs stay keyed by date, so the
+ * September–December sessions remain in history.
+ *
+ * A start date outside that window — a test fixture, the calisthenics block,
+ * or a date the user already set to 14 Dec or later — is left alone.
+ */
+export const GARAGE_BLOCK_START = '2026-09-14';
+export const KB_DB_START = '2026-12-14';
+
+export const migrateTrainingV2toV3 = (raw: unknown): unknown => {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const data = raw as { programStartDate?: unknown };
+  const start = data.programStartDate;
+  if (typeof start !== 'string') return undefined;
+  if (start >= GARAGE_BLOCK_START && start < KB_DB_START) {
+    return { ...data, programStartDate: KB_DB_START };
+  }
+  return undefined;
+};
+
+/**
  * Per-store, per-target-version migrations. Each entry takes the store from
  * (version - 1) to (version). For the v0 → v1 introduction step, every store
  * is a no-op stamp — existing data IS v1, we just start tracking it.
@@ -125,7 +156,7 @@ const MIGRATIONS: Record<string, Record<number, StepFn>> = {
   nutrition_tracker_custom_foods: { 1: () => undefined },
   nutrition_tracker_daily_entries: { 1: () => undefined },
   nutrition_tracker_achievements: { 1: () => undefined },
-  health_training_v1: { 1: () => undefined, 2: migrateTrainingV1toV2 },
+  health_training_v1: { 1: () => undefined, 2: migrateTrainingV1toV2, 3: migrateTrainingV2toV3 },
   health_metrics_v1: { 1: () => undefined },
   trainright_body_stats: { 1: () => undefined },
 };

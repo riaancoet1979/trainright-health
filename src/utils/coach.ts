@@ -11,23 +11,12 @@ import { getAllDailyEntries } from './storage';
 import { getHealthMetrics } from './health';
 import {
   getTrainingData, getSessionForDate, getTargetsForDate, dateKey, getWeekNum, isSetLogged,
+  logHasWork,
 } from './training';
-import { getPhaseForWeek } from '../data/program';
+import { getPhaseForWeek, EXERCISE_ID_ALIASES } from '../data/program';
 import type { SessionLog, LoggedSet } from '../types/training';
 
-/**
- * Historical exercise IDs whose logs should also count toward the current ID's
- * progression analysis. Used when a phase moves from a regression to its
- * earned progression: Phase 1 logged `hollow_hold`; Phase 2 prescribes
- * `hollow_rock`, but the user's first hollow_rock weeks should still be
- * informed by the hold history.
- *
- * Keys are CURRENT (program-side) IDs; values are HISTORICAL IDs to fall back
- * to when the current ID has no log on a given session.
- */
-export const EXERCISE_ID_ALIASES: Record<string, string[]> = {
-  hollow_rock: ['hollow_hold'],
-};
+export { EXERCISE_ID_ALIASES };
 
 /** Resolve the logged set list for an exercise, consulting the alias map
  *  when the canonical ID has no entry on this session. */
@@ -177,7 +166,11 @@ export const weeklyReview = (dateInWeek: Date | string): WeeklyReview => {
     // Monday's session still counts in the weekly planned/completed totals.
     const log = td.logs[ds];
     const sess = getSessionForDate(ds, { dayKeyOverride: log?.dayKeyOverride });
-    if (sess) {
+    // A date before this block has no scheduled session, but a log from the
+    // previous programme still counts — its sets are the history.
+    const historical = !sess && getWeekNum(ds) === null && !!log
+      && (log.completed || logHasWork(log));
+    if (sess || historical) {
       sessionsPlanned++;
       if (log?.completed) sessionsCompleted++;
       if (log?.readiness) readinessCounts[log.readiness]++;
@@ -258,7 +251,7 @@ export const weeklyReview = (dateInWeek: Date | string): WeeklyReview => {
   // ── Exercise progression analysis ──
   const exerciseRecs: ExerciseRecommendation[] = [];
   if (weekNum) {
-    const phase = getPhaseForWeek(Math.min(weekNum, 16));
+    const phase = getPhaseForWeek(weekNum);
     // Look at the last two logged instances of each main exercise
     const allLogs = Object.entries(td.logs).sort((a, b) => a[0].localeCompare(b[0]));
     for (const day of phase.days) {

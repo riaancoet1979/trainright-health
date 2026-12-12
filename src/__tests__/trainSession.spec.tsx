@@ -5,10 +5,9 @@ import Train from '../components/Train';
 import { setProgramStartDate, getSessionLog, updateSessionLog } from '../utils/training';
 
 /**
- * Renders the Train tab against the real programme data. These cover the
- * three things Garage Block 12 needs that the previous build could not do:
- * a per-set RIR field, a per-exercise note that actually persists, and a
- * rest timer driven by each exercise's own prescription.
+ * Renders the Train tab against the real programme. Covers per-set RIR,
+ * a note that persists, the per-exercise rest timer, and a Garage Block 12
+ * log that still renders after that programme left the active plan.
  */
 
 let container: HTMLDivElement;
@@ -32,43 +31,42 @@ afterEach(() => {
   container.remove();
 });
 
-// 2026-06-08 is a Monday → Push day in week 1.
+// 2026-06-08 is a Monday → week 1 baseline.
 const MONDAY = new Date('2026-06-08T09:00:00');
 
-describe('Train tab — Garage Block 12', () => {
-  it('renders the Push session with its exercises', () => {
+describe('Train tab — KB & DB 12', () => {
+  it('renders the week-1 baseline instead of the old barbell push session', () => {
     setProgramStartDate('2026-06-08');
     mount(MONDAY);
     const text = container.textContent ?? '';
-    expect(text).toContain('Push');
-    expect(text).toContain('Barbell Bench Press');
-    expect(text).toContain('Barbell Overhead Press');
+    expect(text).toContain('Baseline');
+    expect(text).toContain('Incline DB press');
+    expect(text).toContain('KB swing, 10 kg');
+    expect(text).not.toContain('Barbell');
     expect(text).not.toContain('Dip');
   });
 
-  it('shows the prescribed rest and RIR for each exercise', () => {
+  it('shows the prescribed rest and RIR for a test lift', () => {
     setProgramStartDate('2026-06-08');
     mount(MONDAY);
     const text = container.textContent ?? '';
-    expect(text).toContain('rest 2–3 min');
-    expect(text).toContain('RIR 2–3');
+    expect(text).toContain('rest 2 min');
+    expect(text).toContain('RIR 1–2');
   });
 
   it('gives every prescribed set a weight, reps AND RIR field', () => {
     setProgramStartDate('2026-06-08');
     mount(MONDAY);
-    // Bench is 4 sets in Block A.
     expect(container.querySelector('[aria-label="Set 1 weight"]')).toBeTruthy();
     expect(container.querySelector('[aria-label="Set 1 reps"]')).toBeTruthy();
-    expect(container.querySelector('[aria-label="Set 4 reps in reserve"]')).toBeTruthy();
+    expect(container.querySelector('[aria-label="Set 1 reps in reserve"]')).toBeTruthy();
   });
 
   it('gives every exercise a note field', () => {
     setProgramStartDate('2026-06-08');
     mount(MONDAY);
     const notes = container.querySelectorAll('[aria-label="Exercise notes"]');
-    // Push day has 6 exercises in Block A.
-    expect(notes.length).toBe(6);
+    expect(notes.length).toBe(11);
   });
 
   it('persists a per-exercise note — the field the old build never wrote', async () => {
@@ -86,7 +84,7 @@ describe('Train tab — Garage Block 12', () => {
     // swipe-closing the app mid-sentence cannot lose it. Wait for that.
     await new Promise((r) => setTimeout(r, 900));
     const log = getSessionLog('2026-06-08');
-    expect(log?.exercises['bb_bench']?.note).toBe('Left side lagging on the last set');
+    expect(log?.exercises['pullup_cluster']?.note).toBe('Left side lagging on the last set');
   });
 
   it('flushes an unsaved note when the app is backgrounded (pagehide)', async () => {
@@ -102,7 +100,7 @@ describe('Train tab — Garage Block 12', () => {
     });
     // Background the app BEFORE the debounce would have fired.
     act(() => { window.dispatchEvent(new Event('pagehide')); });
-    expect(getSessionLog('2026-06-08')?.exercises['bb_bench']?.note)
+    expect(getSessionLog('2026-06-08')?.exercises['pullup_cluster']?.note)
       .toBe('swipe-closed mid-sentence');
   });
 
@@ -117,7 +115,7 @@ describe('Train tab — Garage Block 12', () => {
       setter.call(rir, '2');
       rir.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(getSessionLog('2026-06-08')?.exercises['bb_bench']?.sets[0].rir).toBe('2');
+    expect(getSessionLog('2026-06-08')?.exercises['pullup_cluster']?.sets[0].rir).toBe('2');
   });
 
   it('renders the programme notes card', () => {
@@ -126,15 +124,18 @@ describe('Train tab — Garage Block 12', () => {
     expect(container.textContent).toContain('Programme notes');
   });
 
-  it('shows a rest day on Thursday, not a session', () => {
+  it('shows a rest day on Sunday, and Push B on Thursday', () => {
     setProgramStartDate('2026-06-08');
-    mount(new Date('2026-06-11T09:00:00')); // Thu
+    mount(new Date('2026-06-14T09:00:00')); // Sun
     expect(container.textContent).toContain('Rest day');
+    act(() => { root.unmount(); });
+    mount(new Date('2026-06-11T09:00:00')); // Thu
+    expect(container.textContent).toContain('Push B');
+    expect(container.textContent).not.toContain('Rest day');
   });
 
-  it('keeps a legacy session log visible after migration to session keys', () => {
+  it('keeps a Garage Block 12 log visible, sets and all', () => {
     setProgramStartDate('2026-06-08');
-    // A log written by the old build, already migrated to 'push'.
     updateSessionLog('2026-06-08', (l) => {
       l.dayKey = 'push';
       l.completed = true;
@@ -142,28 +143,30 @@ describe('Train tab — Garage Block 12', () => {
     });
     mount(MONDAY);
     expect(container.textContent).toContain('Completed');
-    const w = container.querySelector('[aria-label="Set 1 weight"]') as HTMLInputElement;
-    expect(w.value).toBe('60');
+    expect(container.textContent).toContain('Barbell Bench Press');
+    expect(container.textContent).toContain('60×8');
+    expect(container.querySelector('[data-testid="historical-log"]')).toBeTruthy();
   });
-  it("shows last week's numbers for every exercise and fills them on request", () => {
+
+  it('shows last session’s numbers for a recurring lift and fills them on request', () => {
     setProgramStartDate('2026-06-08');
-    // Week 1: bench ticked, OHP typed but never ticked — the old build lost OHP.
     updateSessionLog('2026-06-08', (l) => {
-      l.exercises['bb_bench'] = { sets: [{ weight: '80', reps: '6', done: true }] };
-      l.exercises['bb_ohp'] = { sets: [
-        { weight: '40', reps: '8', rir: '2', done: false },
-        { weight: '40', reps: '7', done: false },
+      l.exercises['incline_db_press'] = { sets: [{ weight: '22', reps: '10', rir: '2', done: true }] };
+      l.exercises['db_floor_press'] = { sets: [
+        { weight: '20', reps: '12', rir: '1', done: false },
       ] };
     });
-    mount(new Date('2026-06-15T09:00:00')); // week 2 Push
+    mount(new Date('2026-06-15T09:00:00')); // week 2 Push A
     const lasts = Array.from(container.querySelectorAll('[data-testid="last-sets"]')).map((n) => n.textContent);
-    expect(lasts).toContain('80×6');
-    expect(lasts).toContain('40×8 @2, 40×7');
+    expect(lasts).toContain('22×10 @2');
+    // Floor press is on Push A in the reset, so last week’s test set shows up.
+    expect(lasts.some((t) => t?.includes('20×12'))).toBe(true);
 
-    const fill = container.querySelector('[aria-label="Fill Barbell Overhead Press from last session"]') as HTMLButtonElement;
+    const fill = container.querySelector('[aria-label="Fill Incline DB press from last session"]') as HTMLButtonElement;
     act(() => { fill.click(); });
-    const ohp = getSessionLog('2026-06-15')?.exercises['bb_ohp']?.sets ?? [];
-    expect(ohp.map((s) => `${s.weight}x${s.reps}`)).toEqual(['40x8', '40x7', '40x7']); // 3rd set reuses the last
-    expect(ohp.every((s) => !s.done && !s.rir)).toBe(true);
+    const press = getSessionLog('2026-06-15')?.exercises['incline_db_press']?.sets ?? [];
+    // Three working sets, and the single test set is reused for the extras.
+    expect(press.map((s) => `${s.weight}x${s.reps}`)).toEqual(['22x10', '22x10', '22x10']);
+    expect(press.every((s) => !s.done && !s.rir)).toBe(true);
   });
 });

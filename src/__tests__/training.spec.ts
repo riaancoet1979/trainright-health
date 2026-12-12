@@ -26,60 +26,61 @@ describe('program data', () => {
       .toEqual(Array.from({ length: PROGRAM_WEEKS }, (_, i) => i + 1));
   });
 
-  // The whole point of the 12-week restructure: the block is anchored to a
-  // finish date, not to "16 weeks from whenever you press start". If the
-  // recommended start and the week count ever drift apart, the block stops
-  // landing in the first week of December and nobody notices until November.
-  it('the recommended start puts the final week in the first week of December 2026', () => {
+  it('the recommended start puts week 12 on the week of Monday 1 March 2027', () => {
     const start = new Date(RECOMMENDED_START + 'T00:00:00');
     expect(start.getDay(), 'recommended start is a Monday').toBe(1);
     const finalMonday = new Date(start);
     finalMonday.setDate(finalMonday.getDate() + (PROGRAM_WEEKS - 1) * 7);
-    expect(finalMonday.getMonth()).toBe(10);      // November — the week STARTS 30 Nov
-    expect(finalMonday.getDate()).toBe(30);
+    expect(finalMonday.getFullYear()).toBe(2027);
+    expect(finalMonday.getMonth()).toBe(2); // March
+    expect(finalMonday.getDate()).toBe(1);
     const finalSunday = new Date(finalMonday);
     finalSunday.setDate(finalSunday.getDate() + 6);
-    expect(finalSunday.toISOString().slice(0, 10)).toBe(PROGRAM_FINISH);
-    expect(finalSunday.getMonth()).toBe(11);      // December
-    expect(finalSunday.getDate()).toBeLessThanOrEqual(7); // first week of it
+    const iso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    expect(iso(finalSunday)).toBe(PROGRAM_FINISH);
+    expect(iso(finalSunday)).toBe('2027-03-07');
   });
 
-  it('runs exactly one mid-block deload and finishes on a deload & retest', () => {
-    const deloads = PHASES.filter((p) => p.label.toLowerCase().includes('deload'));
-    expect(deloads).toHaveLength(2);
-    expect(deloads[deloads.length - 1].weeks).toEqual([PROGRAM_WEEKS]);
-    expect(deloads[deloads.length - 1].label.toLowerCase()).toContain('retest');
+  it('finishes on one deload and retest', () => {
+    const deloads = PHASES.filter((p) => p.deload);
+    expect(deloads).toHaveLength(1);
+    expect(deloads[0].weeks).toEqual([PROGRAM_WEEKS]);
+    expect(deloads[0].label.toLowerCase()).toContain('retest');
   });
 
-  it('every phase has all 5 sessions', () => {
+  it('every phase has all 6 sessions', () => {
     for (const p of PHASES) {
       expect(p.days.map((d) => d.key).sort())
-        .toEqual(['legs', 'lower', 'pull', 'push', 'upper']);
+        .toEqual(['legsA', 'legsB', 'pullA', 'pullB', 'pushA', 'pushB']);
     }
   });
 
-  it('contains NO dips anywhere — the standing equipment constraint', () => {
+  it('contains no dips and no barbell or EZ-bar work', () => {
     for (const p of PHASES) {
       for (const d of p.days) {
         for (const ex of d.exercises) {
-          expect(ex.name.toLowerCase(), `${ex.id} in phase ${p.phase}`).not.toContain('dip');
+          const name = ex.name.toLowerCase();
+          expect(name, `${ex.id} in phase ${p.phase}`).not.toContain('dip');
+          expect(name, `${ex.id} in phase ${p.phase}`).not.toContain('barbell');
+          expect(name, `${ex.id} in phase ${p.phase}`).not.toContain('ez-bar');
+          expect(name, `${ex.id} in phase ${p.phase}`).not.toContain('ez bar');
           expect(ex.category, `${ex.id} in phase ${p.phase}`).not.toBe('dip');
         }
       }
     }
   });
 
-  it('programmes pull-ups as clusters and never prescribes them to failure', () => {
+  it('programmes pull-up clusters and never prescribes the clusters to failure', () => {
+    // Week 1: 4. Reset through peak: 5. Deload: 3.
+    const expected: Record<number, number> = { 1: 4, 2: 5, 3: 5, 4: 5, 5: 5, 6: 5, 7: 5, 8: 3 };
     for (const p of PHASES) {
-      const pull = p.days.find((d) => d.key === 'pull')!;
-      const pullup = pull.exercises.find((e) => e.category === 'pullup');
-      expect(pullup, `phase ${p.phase} has a pull-up`).toBeTruthy();
-      // Deload weeks relax the RIR wording and cap every lift at 2 sets; a
-      // block week must keep the cluster shape and the instruction.
-      if (p.label.includes('Block')) {
-        expect(pullup!.rir).toBe('never to failure');
-        expect(pullup!.sets).toBeGreaterThanOrEqual(5); // clusters, not 3 hard sets
-      }
+      const pull = p.days.find((d) => d.key === 'pullA')!;
+      const pullup = pull.exercises.find((e) => e.id === 'pullup_cluster');
+      expect(pullup, `phase ${p.phase} has pull-up clusters`).toBeTruthy();
+      expect(pullup!.rir).toBe('never to failure');
+      expect(pullup!.fixedSets).toBe(true);
+      expect(pullup!.sets, p.label).toBe(expected[p.phase]);
     }
   });
 
@@ -88,7 +89,12 @@ describe('program data', () => {
       for (const d of p.days) {
         for (const ex of d.exercises) {
           expect(typeof ex.restSeconds, `${ex.id} in phase ${p.phase}`).toBe('number');
-          expect(ex.restSeconds!, `${ex.id} rest is at least 60 s`).toBeGreaterThanOrEqual(60);
+          expect(ex.restSeconds!, `${ex.id} rest is positive`).toBeGreaterThan(0);
+          // The second move of a pair, the finisher, and the baseline tests
+          // take the long rest. The first move of a pair is the short 20 s.
+          if (ex.pair === 'A2' || ex.pair === 'B2' || ex.pair === 'C2' || ex.pair === 'Finisher' || ex.pair === 'Test') {
+            expect(ex.restSeconds!, `${ex.id} long rest`).toBeGreaterThanOrEqual(60);
+          }
         }
       }
     }
@@ -106,91 +112,86 @@ describe('program data', () => {
     }
   });
 
-  it('deload weeks cap every exercise at 2 sets', () => {
-    for (const p of PHASES.filter((x) => x.label.toLowerCase().includes('deload'))) {
+  it('the deload caps exercises at 2 sets, pull-ups at 3 clusters, the finisher at 1', () => {
+    for (const p of PHASES.filter((x) => x.deload)) {
       for (const d of p.days) {
         for (const ex of d.exercises) {
-          expect(ex.sets, `${ex.id} in ${p.label}`).toBe(2);
+          const cap = ex.id === 'pullup_cluster' ? 3 : ex.category === 'conditioning' ? 1 : 2;
+          expect(ex.sets, `${ex.id} in ${p.label}`).toBe(cap);
         }
       }
     }
   });
 
-  it('Block B adds one set per day and Block C two, skipping fixed-set lifts', () => {
-    const blockA = PHASES.find((p) => p.label.startsWith('Block A'))!;
-    const blockB = PHASES.find((p) => p.label.startsWith('Block B'))!;
-    const blockC = PHASES.find((p) => p.label.startsWith('Block C'))!;
-    for (const key of ['push', 'pull', 'legs', 'upper', 'lower'] as const) {
-      const a = blockA.days.find((d) => d.key === key)!.exercises;
-      const b = blockB.days.find((d) => d.key === key)!.exercises;
-      const c = blockC.days.find((d) => d.key === key)!.exercises;
-      const total = (xs: typeof a) => xs.reduce((n, x) => n + x.sets, 0);
-      expect(total(b), `${key} gains exactly one set in Block B`).toBe(total(a) + 1);
-      expect(total(c), `${key} gains exactly two sets in Block C`).toBe(total(a) + 2);
-      // The increase lands on the leading ELIGIBLE exercises, in order.
-      const eligible = a.map((x, i) => (x.fixedSets ? -1 : i)).filter((i) => i >= 0);
-      expect(b[eligible[0]].sets).toBe(a[eligible[0]].sets + 1);
-      expect(c[eligible[0]].sets).toBe(a[eligible[0]].sets + 1);
-      expect(c[eligible[1]].sets).toBe(a[eligible[1]].sets + 1);
+  it('week 1 Monday is the 11-lift baseline, and Tuesday is 2 sets plus 4 pull-up clusters', () => {
+    const w1 = PHASES[0];
+    const mon = w1.days.find((d) => d.key === 'pushA')!;
+    expect(mon.label).toContain('Baseline');
+    expect(mon.exercises).toHaveLength(11);
+    expect(mon.exercises.every((e) => e.sets === 1 && e.pair === 'Test')).toBe(true);
+    expect(mon.exercises.map((e) => e.id)).toContain('kb_swing');
+    const tue = w1.days.find((d) => d.key === 'pullA')!;
+    expect(tue.exercises.find((e) => e.id === 'pullup_cluster')!.sets).toBe(4);
+    for (const ex of tue.exercises) {
+      if (ex.id === 'pullup_cluster' || ex.category === 'conditioning') continue;
+      expect(ex.sets, ex.id).toBe(2);
     }
   });
 
-  // At a four-rep max with a shoulder that is only recently sound, cluster
-  // COUNT is the prescription, not a volume dial — progression there is reps
-  // (5×2 → 5×3 → 5×4). A block that quietly added a sixth cluster would be
-  // adding shoulder load, not useful work.
-  it('never adds a set to the pull-up clusters in any block', () => {
-    for (const p of PHASES) {
-      const pullup = p.days.find((d) => d.key === 'pull')!
-        .exercises.find((e) => e.category === 'pullup')!;
-      expect(pullup.sets, `pull-up sets in ${p.label}`)
-        .toBe(p.label.toLowerCase().includes('deload') ? 2 : 5);
-    }
+  it('the reset keeps full sets on pairs A and B and cuts pair C to 2', () => {
+    const push = PHASES[1].days.find((d) => d.key === 'pushA')!.exercises;
+    expect(push.slice(0, 4).map((e) => e.sets)).toEqual([3, 3, 3, 3]);
+    expect(push[4].sets).toBe(2);
+    expect(push[5].sets).toBe(2);
+    expect(push[6].pair).toBe('Finisher');
   });
 
-  // Twelve weeks buys fewer weeks of progression, so each block also steps
-  // EFFORT. Without this the compressed block would just be the old one with
-  // four weeks cut out of the middle.
-  it('each working block trains one notch harder than the last', () => {
-    const rank = ['2–3', '2', '1–2', '1', '0–1'];
-    const blockA = PHASES.find((p) => p.label.startsWith('Block A'))!;
-    const blockB = PHASES.find((p) => p.label.startsWith('Block B'))!;
-    const blockC = PHASES.find((p) => p.label.startsWith('Block C'))!;
-    let stepped = 0;
-    for (const key of ['push', 'pull', 'legs', 'upper', 'lower'] as const) {
-      const a = blockA.days.find((d) => d.key === key)!.exercises;
-      const b = blockB.days.find((d) => d.key === key)!.exercises;
-      const c = blockC.days.find((d) => d.key === key)!.exercises;
-      a.forEach((ex, i) => {
-        const ra = rank.indexOf(ex.rir ?? '');
-        if (ra === -1) {
-          // "never to failure" / "hard but upright" are prescriptions, not
-          // ladder positions — they must survive the step untouched.
-          expect(b[i].rir, `${ex.id} in Block B`).toBe(ex.rir);
-          expect(c[i].rir, `${ex.id} in Block C`).toBe(ex.rir);
-          return;
-        }
-        expect(rank.indexOf(b[i].rir ?? ''), `${ex.id} Block B not easier`)
-          .toBeGreaterThanOrEqual(ra);
-        expect(rank.indexOf(c[i].rir ?? ''), `${ex.id} Block C not easier than B`)
-          .toBeGreaterThanOrEqual(rank.indexOf(b[i].rir ?? ''));
-        if (rank.indexOf(c[i].rir ?? '') > ra) stepped++;
-      });
-    }
-    expect(stepped, 'the peak block is harder than the base block').toBeGreaterThan(10);
-  });
-
-  // Training alone in a garage with no spotter. A block that steps effort must
-  // never step a loaded barbell lift past 1 rep in reserve.
-  it('never prescribes a heavy barbell lift below 1 rep in reserve', () => {
-    const heavy = new Set(['squat', 'hinge', 'bench', 'press', 'row']);
-    for (const p of PHASES) {
+  it('presses stay at 2 reps in reserve once the block gets hard', () => {
+    for (const p of PHASES.filter((x) => x.label.includes('Intensify') || x.label.includes('Peak'))) {
       for (const d of p.days) {
         for (const ex of d.exercises) {
-          if (!heavy.has(ex.category)) continue;
-          expect(ex.rir, `${ex.id} in ${p.label}`).not.toBe('0–1');
-          expect(ex.rir, `${ex.id} in ${p.label}`).not.toBe('0');
+          if (ex.category === 'press' || ex.category === 'bench') {
+            expect(ex.rir, `${ex.id} in ${p.label}`).toBe('2');
+          }
         }
+      }
+    }
+  });
+
+  it('keeps the six anchors from the reset through the deload', () => {
+    const anchors: Record<string, string> = {
+      pushA: 'incline_db_press',
+      pullA: 'pullup_cluster',
+      legsA: 'bulgarian_split_squat',
+      pushB: 'seated_db_press',
+      pullB: 'sa_db_row',
+      legsB: 'db_rdl',
+    };
+    for (const p of PHASES.slice(1)) {
+      for (const [key, id] of Object.entries(anchors)) {
+        const ex = p.days.find((d) => d.key === key)!.exercises.find((e) => e.id === id);
+        expect(ex, `${id} in ${p.label}`).toBeTruthy();
+        expect(ex!.anchor).toBe(true);
+      }
+    }
+  });
+
+  it('tags supersets on working days and a finisher after them', () => {
+    for (const p of PHASES) {
+      for (const d of p.days) {
+        if (d.label.includes('Baseline')) continue;
+        expect(d.exercises.slice(0, 6).map((e) => e.pair)).toEqual(['A1', 'A2', 'B1', 'B2', 'C1', 'C2']);
+        expect(d.exercises.at(-1)!.pair).toBe('Finisher');
+        expect(d.exercises.at(-1)!.category).toBe('conditioning');
+      }
+    }
+  });
+
+  it('exercise ids are unique within a day', () => {
+    for (const p of PHASES) {
+      for (const d of p.days) {
+        const ids = d.exercises.map((e) => e.id);
+        expect(new Set(ids).size, `${p.label} ${d.label}`).toBe(ids.length);
       }
     }
   });
@@ -202,8 +203,8 @@ describe('week calculation', () => {
     expect(getWeekNum('2026-06-14', '2026-06-08')).toBe(1); // Sunday same week
     expect(getWeekNum('2026-06-15', '2026-06-08')).toBe(2);
     expect(getWeekNum('2026-09-26', '2026-06-08')).toBe(16);
-    // The live block: Monday 14 Sep start → week 12 is the week of 30 Nov.
-    expect(getWeekNum('2026-11-30', RECOMMENDED_START)).toBe(PROGRAM_WEEKS);
+    // The live block: Monday 14 Dec 2026 → week 12 closes Sunday 7 Mar 2027.
+    expect(getWeekNum('2027-03-01', RECOMMENDED_START)).toBe(PROGRAM_WEEKS);
     expect(getWeekNum(PROGRAM_FINISH, RECOMMENDED_START)).toBe(PROGRAM_WEEKS);
   });
 
@@ -217,35 +218,45 @@ describe('week calculation', () => {
     expect(getWeekNum('2026-06-01', '2026-06-08')).toBeNull();
   });
 
-  it('maps weekdays to sessions — rest lands after Legs and after Lower', () => {
-    expect(getDayKeyForDate('2026-06-08')).toBe('push');  // Mon
-    expect(getDayKeyForDate('2026-06-09')).toBe('pull');  // Tue
-    expect(getDayKeyForDate('2026-06-10')).toBe('legs');  // Wed
-    expect(getDayKeyForDate('2026-06-11')).toBeNull();    // Thu — rest
-    expect(getDayKeyForDate('2026-06-12')).toBe('upper'); // Fri
-    expect(getDayKeyForDate('2026-06-13')).toBe('lower'); // Sat
-    expect(getDayKeyForDate('2026-06-14')).toBeNull();    // Sun — rest
+  it('maps weekdays to the six sessions, with Sunday as the only rest day', () => {
+    expect(getDayKeyForDate('2026-12-14')).toBe('pushA'); // Mon
+    expect(getDayKeyForDate('2026-12-15')).toBe('pullA'); // Tue
+    expect(getDayKeyForDate('2026-12-16')).toBe('legsA'); // Wed
+    expect(getDayKeyForDate('2026-12-17')).toBe('pushB'); // Thu
+    expect(getDayKeyForDate('2026-12-18')).toBe('pullB'); // Fri
+    expect(getDayKeyForDate('2026-12-19')).toBe('legsB'); // Sat
+    expect(getDayKeyForDate('2026-12-20')).toBeNull();    // Sun — rest
   });
 
   it('resolves sessions to the correct phase across the live block', () => {
     setProgramStartDate(RECOMMENDED_START);
-    expect(getSessionForDate('2026-09-14')?.phase).toBe(1);  // week 1  — Block A
-    expect(getSessionForDate('2026-10-12')?.phase).toBe(1);  // week 5  — Block A
-    expect(getSessionForDate('2026-10-19')?.phase).toBe(2);  // week 6  — deload
-    expect(getSessionForDate('2026-10-26')?.phase).toBe(3);  // week 7  — Block B
-    expect(getSessionForDate('2026-11-09')?.phase).toBe(3);  // week 9  — Block B
-    expect(getSessionForDate('2026-11-16')?.phase).toBe(4);  // week 10 — Block C
-    expect(getSessionForDate('2026-11-30')?.phase).toBe(5);  // week 12 — deload & retest
-    expect(getSessionForDate('2026-11-30')?.isPastProgram).toBe(false);
-    expect(getPhaseForWeek(11).phase).toBe(4);
+    expect(getSessionForDate('2026-12-14')?.phaseLabel).toContain('Foundations');
+    expect(getSessionForDate('2026-12-14')?.day.label).toContain('Baseline');
+    expect(getSessionForDate('2026-12-15')?.day.label).toBe('Pull A');
+    expect(getSessionForDate('2026-12-20')).toBeNull(); // Sunday rest
+    expect(getSessionForDate('2026-12-21')?.phaseLabel).toContain('Week 2');
+    expect(getSessionForDate('2026-12-28')?.phaseLabel).toContain('Week 3');
+    expect(getSessionForDate('2027-01-04')?.phaseLabel).toContain('Tempo');
+    expect(getSessionForDate('2027-01-18')?.phaseLabel).toContain('Single-limb');
+    expect(getSessionForDate('2027-02-01')?.phaseLabel).toContain('Intensify');
+    expect(getSessionForDate('2027-02-15')?.phaseLabel).toContain('Peak');
+    expect(getSessionForDate('2027-03-01')?.phaseLabel).toContain('Deload');
+    expect(getSessionForDate('2027-03-01')?.isPastProgram).toBe(false);
+    expect(getPhaseForWeek(11).label).toContain('Peak');
   });
 
   it('past the final week repeats the peak block, not the deload', () => {
-    expect(getPhaseForWeek(99).label).toContain('Block C');
+    expect(getPhaseForWeek(99).label).toContain('Peak');
     setProgramStartDate(RECOMMENDED_START);
-    // The week after the finish: still gives a session, flagged as past the block.
-    expect(getSessionForDate('2026-12-07')?.isPastProgram).toBe(true);
-    expect(getSessionForDate('2026-12-07')?.phaseLabel).toContain('Block C');
+    expect(getSessionForDate('2027-03-08')?.isPastProgram).toBe(true);
+    expect(getSessionForDate('2027-03-08')?.phaseLabel).toContain('Peak');
+  });
+
+  it('still opens a workout when an old day key is used as the override', () => {
+    setProgramStartDate(RECOMMENDED_START);
+    const sess = getSessionForDate('2026-12-20', { dayKeyOverride: 'push' });
+    expect(sess?.day.key).toBe('pushA');
+    expect(getSessionForDate('2026-12-14', { dayKeyOverride: 'lower' })?.day.key).toBe('legsB');
   });
 });
 
@@ -292,9 +303,9 @@ describe('readiness adjustment', () => {
     expect(adj.every((e) => e.skipped)).toBe(true);
   });
 
-  it('a real Garage Block session survives a yellow day with ≥2 sets everywhere', () => {
-    const push = PHASES[0].days.find((d) => d.key === 'push')!;
-    const adj = adjustForReadiness(push.exercises, 'yellow', 0);
+  it('a real session survives a yellow day with at least 2 sets on a multi-set day', () => {
+    const pull = PHASES[1].days.find((d) => d.key === 'pullA')!;
+    const adj = adjustForReadiness(pull.exercises, 'yellow', 0);
     for (const e of adj.filter((x) => !x.skipped)) {
       expect(e.adjustedSets, e.id).toBeGreaterThanOrEqual(2);
     }
@@ -306,70 +317,66 @@ describe('day-type nutrition targets', () => {
     setProgramStartDate('2026-06-08');
     expect(getTargetsForDate('2026-06-08')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training); // Mon
     expect(getTargetsForDate('2026-06-10')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training); // Wed
-    expect(getTargetsForDate('2026-06-11')).toEqual(DEFAULT_DAY_TYPE_TARGETS.rest);     // Thu
+    expect(getTargetsForDate('2026-06-11')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training); // Thu — training now
     expect(getTargetsForDate('2026-06-14')).toEqual(DEFAULT_DAY_TYPE_TARGETS.rest);     // Sun
   });
 });
 
-describe('rotation model A/B/C/D/E', () => {
-  it('DAY_KEY_TO_LETTER and LETTER_TO_DAY_KEY round-trip for the five sessions', () => {
-    for (const k of ['push', 'pull', 'legs', 'upper', 'lower'] as const) {
+describe('rotation model A through F', () => {
+  it('DAY_KEY_TO_LETTER and LETTER_TO_DAY_KEY round-trip for the six sessions', () => {
+    for (const k of ['pushA', 'pullA', 'legsA', 'pushB', 'pullB', 'legsB'] as const) {
       expect(LETTER_TO_DAY_KEY[DAY_KEY_TO_LETTER[k]]).toBe(k);
     }
   });
 
-  it('maps every legacy day key to a letter so old logs never break the rotation', () => {
-    // A missing letter used to make indexOf() return -1, which pinned the
-    // suggestion to the first session forever after any pre-migration log.
-    for (const k of ['mon', 'tue', 'thu', 'sat'] as const) {
+  it('maps every older day key to a letter so old logs never break the rotation', () => {
+    for (const k of ['mon', 'tue', 'thu', 'sat', 'push', 'pull', 'legs', 'upper', 'lower'] as const) {
       expect(DAY_KEY_TO_LETTER[k], k).toBeTruthy();
     }
   });
 
-  it('defaults to Push when no history exists', () => {
-    expect(getNextRotationDayKey('2026-06-15')).toBe('push');
+  it('defaults to Push A when no history exists', () => {
+    expect(getNextRotationDayKey('2026-06-15')).toBe('pushA');
   });
 
-  it('rotates push → pull → legs → upper → lower → push', () => {
+  it('rotates Push A → Pull A → Legs A → Push B → Pull B → Legs B → Push A', () => {
     setProgramStartDate('2026-06-08');
-    const complete = (iso: string, dayKey: 'push' | 'pull' | 'legs' | 'upper' | 'lower') =>
+    const complete = (iso: string, dayKey: 'pushA' | 'pullA' | 'legsA' | 'pushB' | 'pullB' | 'legsB') =>
       updateSessionLog(iso, (l) => { l.dayKey = dayKey; l.completed = true; });
 
-    complete('2026-06-15', 'push');
-    expect(getNextRotationDayKey('2026-06-16')).toBe('pull');
-
-    complete('2026-06-16', 'pull');
-    expect(getNextRotationDayKey('2026-06-17')).toBe('legs');
-
-    complete('2026-06-17', 'legs');
-    expect(getNextRotationDayKey('2026-06-19')).toBe('upper');
-
-    complete('2026-06-19', 'upper');
-    expect(getNextRotationDayKey('2026-06-20')).toBe('lower');
-
-    complete('2026-06-20', 'lower');
-    expect(getNextRotationDayKey('2026-06-22')).toBe('push'); // wraps
+    complete('2026-06-15', 'pushA');
+    expect(getNextRotationDayKey('2026-06-16')).toBe('pullA');
+    complete('2026-06-16', 'pullA');
+    expect(getNextRotationDayKey('2026-06-17')).toBe('legsA');
+    complete('2026-06-17', 'legsA');
+    expect(getNextRotationDayKey('2026-06-18')).toBe('pushB');
+    complete('2026-06-18', 'pushB');
+    expect(getNextRotationDayKey('2026-06-19')).toBe('pullB');
+    complete('2026-06-19', 'pullB');
+    expect(getNextRotationDayKey('2026-06-20')).toBe('legsB');
+    complete('2026-06-20', 'legsB');
+    expect(getNextRotationDayKey('2026-06-22')).toBe('pushA');
   });
 
-  it('advances correctly from a legacy log (thu = old Push day → Pull next)', () => {
+  it('advances from a legacy log (thu = old Push day → Pull A next)', () => {
     setProgramStartDate('2026-06-08');
     updateSessionLog('2026-06-15', (l) => { l.dayKey = 'thu'; l.completed = true; });
-    expect(getNextRotationDayKey('2026-06-16')).toBe('pull');
+    expect(getNextRotationDayKey('2026-06-16')).toBe('pullA');
   });
 
-  it('honours dayKeyOverride when deciding "what was last trained"', () => {
+  it('honours dayKeyOverride when deciding what was last trained', () => {
     setProgramStartDate('2026-06-08');
     updateSessionLog('2026-06-14', (l) => {
-      l.dayKey = 'push';
-      l.dayKeyOverride = 'push';
+      l.dayKey = 'pushA';
+      l.dayKeyOverride = 'pushA';
       l.completed = true;
     });
-    expect(getNextRotationDayKey('2026-06-15')).toBe('pull');
+    expect(getNextRotationDayKey('2026-06-15')).toBe('pullA');
   });
 
   it('ignores incomplete logs when picking the next session', () => {
-    updateSessionLog('2026-06-15', (l) => { l.dayKey = 'pull'; l.completed = false; });
-    expect(getNextRotationDayKey('2026-06-16')).toBe('push');
+    updateSessionLog('2026-06-15', (l) => { l.dayKey = 'pullA'; l.completed = false; });
+    expect(getNextRotationDayKey('2026-06-16')).toBe('pushA');
   });
 });
 
@@ -385,23 +392,27 @@ describe('spacing guards', () => {
     expect(guards.some((g) => g.kind === 'consecutive_days')).toBe(false);
   });
 
-  it('warns on the fourth consecutive training day', () => {
-    updateSessionLog('2026-06-12', (l) => { l.dayKey = 'push'; l.completed = true; });
-    updateSessionLog('2026-06-13', (l) => { l.dayKey = 'pull'; l.completed = true; });
-    updateSessionLog('2026-06-14', (l) => { l.dayKey = 'legs'; l.completed = true; });
-    const guards = getSpacingGuards('2026-06-15', 'upper');
+  it('warns on the seventh consecutive training day, not the sixth', () => {
+    for (let i = 1; i <= 5; i++) {
+      const d = new Date('2026-06-15T00:00:00');
+      d.setDate(d.getDate() - i);
+      updateSessionLog(d.toISOString().slice(0, 10), (l) => { l.dayKey = 'pushA'; l.completed = true; });
+    }
+    expect(getSpacingGuards('2026-06-15', 'pullA').some((g) => g.kind === 'consecutive_days')).toBe(false);
+    updateSessionLog('2026-06-09', (l) => { l.dayKey = 'legsB'; l.completed = true; });
+    const guards = getSpacingGuards('2026-06-15', 'pushA');
     expect(guards.some((g) => g.kind === 'consecutive_days')).toBe(true);
   });
 
-  it('warns when Upper follows Push on adjacent days (shared pressing)', () => {
-    updateSessionLog('2026-06-14', (l) => { l.dayKey = 'push'; l.completed = true; });
-    const guards = getSpacingGuards('2026-06-15', 'upper');
+  it('warns when Push B follows Push A (the same muscles, back to back)', () => {
+    updateSessionLog('2026-06-14', (l) => { l.dayKey = 'pushA'; l.completed = true; });
+    const guards = getSpacingGuards('2026-06-15', 'pushB');
     expect(guards.some((g) => g.kind === 'muscle_overlap')).toBe(true);
   });
 
-  it('warns when Lower follows Legs on adjacent days (shared quads/hams)', () => {
-    updateSessionLog('2026-06-14', (l) => { l.dayKey = 'legs'; l.completed = true; });
-    const guards = getSpacingGuards('2026-06-15', 'lower');
+  it('warns when Legs B follows Legs A', () => {
+    updateSessionLog('2026-06-14', (l) => { l.dayKey = 'legsA'; l.completed = true; });
+    const guards = getSpacingGuards('2026-06-15', 'legsB');
     expect(guards.some((g) => g.kind === 'muscle_overlap')).toBe(true);
   });
 
@@ -411,8 +422,8 @@ describe('spacing guards', () => {
     expect(guards.some((g) => g.kind === 'muscle_overlap')).toBe(false);
   });
 
-  it('does not warn about weekly volume at four sessions — five is the programme', () => {
-    for (let i = 1; i <= 4; i++) {
+  it('does not warn about weekly volume at five sessions — six is the programme', () => {
+    for (let i = 1; i <= 5; i++) {
       const d = new Date('2026-06-15T00:00:00');
       d.setDate(d.getDate() - i);
       updateSessionLog(d.toISOString().slice(0, 10), (l) => { l.dayKey = 'push'; l.completed = true; });
@@ -421,8 +432,8 @@ describe('spacing guards', () => {
     expect(guards.some((g) => g.kind === 'high_weekly_volume')).toBe(false);
   });
 
-  it('warns when 5+ sessions were completed in the previous 7 days', () => {
-    for (let i = 1; i <= 5; i++) {
+  it('warns when 6 sessions were already completed in the previous 7 days', () => {
+    for (let i = 1; i <= 6; i++) {
       const d = new Date('2026-06-15T00:00:00');
       d.setDate(d.getDate() - i);
       updateSessionLog(d.toISOString().slice(0, 10), (l) => { l.dayKey = 'push'; l.completed = true; });
@@ -491,8 +502,9 @@ describe('day type and macro targets', () => {
   });
 
   it('follows the schedule when nothing is overridden', () => {
-    expect(getDayTypeForDate('2026-06-08')).toBe('training'); // Mon — Push
-    expect(getDayTypeForDate('2026-06-11')).toBe('rest');     // Thu — rest
+    expect(getDayTypeForDate('2026-06-08')).toBe('training'); // Mon — Push A
+    expect(getDayTypeForDate('2026-06-11')).toBe('training'); // Thu — Push B
+    expect(getDayTypeForDate('2026-06-14')).toBe('rest');     // Sun
     expect(isDayTypeOverridden('2026-06-08')).toBe(false);
   });
 
@@ -504,9 +516,9 @@ describe('day type and macro targets', () => {
   });
 
   it('a manual training day on a scheduled rest day switches the targets', () => {
-    setDayTypeOverride('2026-06-11', 'training'); // Thu
-    expect(getDayTypeForDate('2026-06-11')).toBe('training');
-    expect(getTargetsForDate('2026-06-11')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training);
+    setDayTypeOverride('2026-06-14', 'training'); // Sunday
+    expect(getDayTypeForDate('2026-06-14')).toBe('training');
+    expect(getTargetsForDate('2026-06-14')).toEqual(DEFAULT_DAY_TYPE_TARGETS.training);
   });
 
   it('clearing the override returns the date to the schedule', () => {
@@ -576,19 +588,19 @@ describe('deload cues do not contradict the prescription', () => {
     for (const p of deloadPhases) {
       for (const d of p.days) {
         for (const ex of d.exercises) {
-          expect(ex.sets).toBe(2);
+          const claimed = ex.cues?.match(/(\d+) easy/);
+          if (claimed) expect(Number(claimed[1]), ex.id).toBe(ex.sets);
           expect(ex.cues, `${ex.id} in ${p.label}`).not.toMatch(/\bfive\b|\bfour sets\b/i);
         }
       }
     }
   });
 
-  it('working weeks still carry the emphasis, folded into the cue', () => {
-    const blockA = workingPhases.find((p) => p.label.startsWith('Block A'))!;
-    const row = blockA.days.find((d) => d.key === 'pull')!
-      .exercises.find((e) => e.id === 'bb_row')!;
-    expect(row.cues).toContain('Torso around 45°');          // technique
-    expect(row.cues).toContain('load it seriously');          // emphasis
+  it('a working session does not wear the deload wording', () => {
+    const tempo = workingPhases.find((p) => p.label.includes('Tempo'))!;
+    const row = tempo.days.find((d) => d.key === 'pullA')!
+      .exercises.find((e) => e.id === 'pullup_cluster')!;
+    expect(row.cues).toContain('Never to failure');
     expect(row.cues).not.toContain('Deload');
   });
 
@@ -627,50 +639,35 @@ describe('last-session carry-over', () => {
 
   it('skips a deload week when a working week exists, but falls back to it when alone', () => {
     setProgramStartDate('2026-06-08');
-    // Week 5 Monday, then the week-6 deload Monday.
-    updateSessionLog('2026-07-06', (l) => {
-      l.exercises['bb_bench'] = { sets: [{ weight: '85', reps: '8', done: true }] };
+    // Week 11 Monday, then the week-12 deload Monday.
+    updateSessionLog('2026-08-17', (l) => {
+      l.exercises['incline_db_press'] = { sets: [{ weight: '22', reps: '10', done: true }] };
     });
-    updateSessionLog('2026-07-13', (l) => {
-      l.exercises['bb_bench'] = { sets: [{ weight: '50', reps: '5', done: true }] };
+    updateSessionLog('2026-08-24', (l) => {
+      l.exercises['incline_db_press'] = { sets: [{ weight: '14', reps: '8', done: true }] };
       l.exercises['db_lateral'] = { sets: [{ weight: '6', reps: '15', done: true }] };
     });
-    expect(isDeloadWeek(6)).toBe(true);
-    expect(isDeloadWeek(5)).toBe(false);
-    const bench = getLastExerciseLog('bb_bench', '2026-07-20');
-    expect(bench?.date).toBe('2026-07-06');
-    expect(bench?.deload).toBe(false);
-    const lateral = getLastExerciseLog('db_lateral', '2026-07-20');
-    expect(lateral?.date).toBe('2026-07-13');
+    expect(isDeloadWeek(12)).toBe(true);
+    expect(isDeloadWeek(11)).toBe(false);
+    const press = getLastExerciseLog('incline_db_press', '2026-08-31');
+    expect(press?.date).toBe('2026-08-17');
+    expect(press?.deload).toBe(false);
+    const lateral = getLastExerciseLog('db_lateral', '2026-08-31');
+    expect(lateral?.date).toBe('2026-08-24');
     expect(lateral?.deload).toBe(true);
   });
 });
 
-describe('arm and rear-delt additions', () => {
-  const blockA = PHASES[0].days;
-  const day = (key: string) => blockA.find((d) => d.key === key)!;
-
-  it('Pull adds incline curls; Upper adds rear-delt raises and a third hammer-curl set', () => {
-    expect(day('pull').exercises.find((e) => e.id === 'incline_db_curl')?.sets).toBe(2);
-    expect(day('upper').exercises.find((e) => e.id === 'rear_delt_raise')?.sets).toBe(3);
-    expect(day('upper').exercises.find((e) => e.id === 'db_hammer_curl')?.sets).toBe(3);
-  });
-
-  it('direct biceps and rear-delt sets match the volume table', () => {
-    const direct = (ids: string[]) => blockA.flatMap((d) => d.exercises)
-      .filter((e) => ids.includes(e.id)).reduce((n, e) => n + e.sets, 0);
-    const biceps = WEEKLY_VOLUME.find((v) => v.muscle === 'Biceps')!;
-    const rear = WEEKLY_VOLUME.find((v) => v.muscle === 'Rear delts')!;
-    expect(direct(['ez_curl', 'incline_db_curl', 'db_hammer_curl'])).toBe(biceps.direct);
-    expect(direct(['rear_delt_flye', 'rear_delt_raise'])).toBe(rear.direct);
-    expect(biceps.fractional).toBeLessThanOrEqual(biceps.targetHigh);
-    expect(rear.fractional).toBeLessThanOrEqual(rear.targetHigh);
-  });
-
-  it('every exercise id is unique within a day', () => {
-    for (const d of blockA) {
-      const ids = d.exercises.map((e) => e.id);
-      expect(new Set(ids).size).toBe(ids.length);
+describe('weekly volume', () => {
+  it('lists every muscle the plan accounts for, inside its target', () => {
+    expect(WEEKLY_VOLUME.map((v) => v.muscle)).toEqual([
+      'Chest', 'Back', 'Quads', 'Hamstrings and glutes', 'Shoulders (press)',
+      'Side delts', 'Rear delts', 'Biceps', 'Triceps', 'Calves', 'Core',
+    ]);
+    for (const row of WEEKLY_VOLUME) {
+      expect(row.fractional, row.muscle).toBeGreaterThanOrEqual(row.targetLow);
+      expect(row.fractional, row.muscle).toBeLessThanOrEqual(row.targetHigh);
+      expect(row.direct, row.muscle).toBeLessThanOrEqual(row.fractional);
     }
   });
 });

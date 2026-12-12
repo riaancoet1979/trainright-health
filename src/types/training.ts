@@ -3,22 +3,33 @@
 // ============================================================
 
 /**
- * The five sessions of Garage Block 12, trained in this order:
- * Push → Pull → Legs → Upper → Lower.
+ * The six sessions of the kettlebell and dumbbell block, in training order:
+ * Push A → Pull A → Legs A → Push B → Pull B → Legs B.
  */
-export type SessionKey = 'push' | 'pull' | 'legs' | 'upper' | 'lower';
+export type SessionKey = 'pushA' | 'pullA' | 'legsA' | 'pushB' | 'pullB' | 'legsB';
+
+/**
+ * Garage Block 12 session keys (Push / Pull / Legs / Upper / Lower).
+ * Retained READ-ONLY. The v2→v3 migration does not rewrite them: a stored log
+ * keeps the session it was trained as, and lookups map these onto the nearest
+ * current session when an old override still has to open a workout.
+ */
+export type GarageDayKey = 'push' | 'pull' | 'legs' | 'upper' | 'lower';
 
 /**
  * Day keys from the calendar-driven 4-day era (Calisthenics Foundation 16).
  * Retained READ-ONLY so historical logs keep resolving and rendering. The
- * v1→v2 `health_training_v1` migration rewrites stored logs onto SessionKey,
+ * v1→v2 `health_training_v1` migration rewrites stored logs onto GarageDayKey,
  * but a log synced from a device still running the old build can carry one of
  * these, so every lookup table must keep covering them.
  */
 export type LegacyDayKey = 'mon' | 'tue' | 'thu' | 'sat';
 
-/** Storage-tolerant union: the five new keys plus the four legacy ones. */
-export type DayKey = SessionKey | LegacyDayKey;
+/**
+ * Storage-tolerant union: the six current keys, the five Garage Block 12
+ * keys, and the four calisthenics weekday keys.
+ */
+export type DayKey = SessionKey | GarageDayKey | LegacyDayKey;
 
 export type Readiness = 'green' | 'yellow' | 'red';
 
@@ -26,11 +37,12 @@ export type Readiness = 'green' | 'yellow' | 'red';
 export type DayType = 'training' | 'rest';
 
 /**
- * Rotation-model session labels. A=Push, B=Pull, C=Legs, D=Upper, E=Lower.
- * The schedule rotates A->B->C->D->E regardless of weekday. Legacy day keys
- * map into the same space so the rotation never sees an undefined letter.
+ * Rotation-model session labels.
+ * A=Push A, B=Pull A, C=Legs A, D=Push B, E=Pull B, F=Legs B.
+ * The schedule rotates A→F regardless of weekday. Older day keys map into
+ * the same space so the rotation never sees an undefined letter.
  */
-export type SessionLetter = 'A' | 'B' | 'C' | 'D' | 'E';
+export type SessionLetter = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 
 export type ExerciseCategory =
   | 'squat' | 'hinge' | 'lunge' | 'core' | 'row' | 'pullup'
@@ -95,8 +107,15 @@ export interface ProgramExercise {
   painFreeOnly?: boolean;
   /** Dropped when readiness is Yellow. */
   yellowSkip?: boolean;
-  /** Extra left-side set to close the historical imbalance. */
+  /** Extra left-side emphasis. Unilateral work leads with the left side. */
   leftFocus?: boolean;
+  /**
+   * Superset slot inside the session: "A1"/"A2", "B1"/"B2", "C1"/"C2",
+   * "Finisher", or "Test" on the Day 1 baseline.
+   */
+  pair?: string;
+  /** One of the six lifts that stay in the programme so progress is visible. */
+  anchor?: boolean;
   /**
    * Hard prerequisite — if unmet, the exercise is auto-swapped for its
    * fallback regression and a banner explains why. Keeps users from attempting
@@ -120,6 +139,8 @@ export interface ProgramDay {
   label: string;
   goal: string;
   exercises: ProgramExercise[];
+  /** Session-specific warm-up. Falls back to the programme-wide list. */
+  warmup?: string[];
 }
 
 export interface ProgramPhase {
