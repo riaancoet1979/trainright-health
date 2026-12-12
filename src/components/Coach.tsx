@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Brain, ChevronLeft, ChevronRight, TrendingUp } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, isFuture } from 'date-fns';
 import { dailyInsights, weeklyReview } from '../utils/coach';
 import type { Insight } from '../utils/coach';
 
@@ -21,7 +21,7 @@ export const CoachDaily = ({ date }: { date: Date }) => {
   return (
     <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow">
       <h3 className="font-bold text-gray-900 dark:text-white mb-2 flex items-center gap-2">
-        <Brain className="w-5 h-5" /> Coach — today
+        <Brain className="w-5 h-5" /> Coach — {isFuture(date) ? 'preview' : 'today'}
       </h3>
       <div className="space-y-1.5">
         {insights.map((i, idx) => <InsightRow key={idx} i={i} />)}
