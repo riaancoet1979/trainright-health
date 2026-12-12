@@ -1,4 +1,4 @@
-import { format } from 'date-fns';
+import { format, isFuture } from 'date-fns';
 import { Trash2, Activity } from 'lucide-react';
 import type { DailyEntry, FoodItem } from '../types';
 import { deleteFoodEntry, deleteExercise, addFoodEntry } from '../utils/storage';
@@ -20,6 +20,7 @@ const DailySummary = ({ selectedDate, dailyEntry, onUpdate }: DailySummaryProps)
   const dayType = getDayTypeForDate(selectedDate);
   const overridden = isDayTypeOverridden(selectedDate);
   const scheduledType: DayType = isTrainingDay(selectedDate) ? 'training' : 'rest';
+  const upcoming = isFuture(selectedDate);
 
   /** Tapping the type the schedule already implies clears the override rather
    *  than pinning it, so the day snaps back to following the plan. */
@@ -60,6 +61,8 @@ const DailySummary = ({ selectedDate, dailyEntry, onUpdate }: DailySummaryProps)
   };
 
   const getProgressColor = (current: number, target: number): string => {
+    // An empty future day has not been missed. A red bar would read as a failure.
+    if (upcoming && current === 0) return 'bg-gray-300 dark:bg-gray-600';
     const percentage = (current / target) * 100;
     if (percentage >= 90 && percentage <= 110) return 'bg-green-500';
     if (percentage >= 80 && percentage <= 120) return 'bg-yellow-500';
@@ -83,6 +86,11 @@ const DailySummary = ({ selectedDate, dailyEntry, onUpdate }: DailySummaryProps)
       {/* Header */}
       <div className="card">
         <h2 className="text-2xl font-bold mb-2">{format(selectedDate, 'EEEE, MMMM d, yyyy')}</h2>
+        {upcoming && (
+          <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300 mb-2">
+            Upcoming day
+          </p>
+        )}
         <div className="text-sm text-gray-600 dark:text-gray-400">
           {dailyEntry.foodEntries.length} food entries • {dailyEntry.exercises.length} activities
         </div>
@@ -175,6 +183,7 @@ const DailySummary = ({ selectedDate, dailyEntry, onUpdate }: DailySummaryProps)
             </div>
             <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-3 overflow-hidden">
               <div
+                data-testid="calorie-bar"
                 className={`h-full transition-all duration-300 ${getProgressColor(
                   dailyEntry.totalCalories,
                   targets.dailyCalories

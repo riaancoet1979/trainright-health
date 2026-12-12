@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { format } from 'date-fns';
+import { format, isFuture } from 'date-fns';
 import { Dumbbell, CheckCircle2, Circle, AlertTriangle, Scale, Play, CalendarDays, RotateCcw, X, Sparkles, BookOpen, Timer, ChevronDown } from 'lucide-react';
 import type { Readiness, RedFlagState, DayKey } from '../types/training';
 import {
@@ -146,6 +146,11 @@ const Train = ({ selectedDate, onUpdate }: TrainProps) => {
         <StalenessBanner />
         <CoachNotesBanner />
         <div className="bg-white dark:bg-gray-800 rounded-xl p-6 shadow">
+          {isFuture(selectedDate) && (
+            <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300 mb-1">
+              Preview — upcoming session
+            </p>
+          )}
           <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-1">
             {format(selectedDate, 'EEEE d MMM')} — Rest day
           </h2>
@@ -289,6 +294,11 @@ const Train = ({ selectedDate, onUpdate }: TrainProps) => {
       <div className="bg-white dark:bg-gray-800 rounded-xl p-5 shadow">
         <div className="flex justify-between items-start flex-wrap gap-2">
           <div>
+            {isFuture(selectedDate) && (
+              <p className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300 mb-1">
+                Preview — upcoming session
+              </p>
+            )}
             <div className="text-xs uppercase tracking-wide text-primary-600 dark:text-primary-400 font-semibold">
               Week {session.weekNum}{session.isPastProgram ? ' (block complete — repeating the peak weeks)' : ''} · {session.phaseLabel}
             </div>

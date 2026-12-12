@@ -138,18 +138,18 @@ const Calendar = ({ onDateSelect, selectedDate }: CalendarProps) => {
           <button
             key={day.toString()}
             onClick={() => onDateSelect(cloneDay)}
-            disabled={isFuture(day)}
+            aria-label={isFuture(day) ? `${format(day, 'd MMMM yyyy')}, upcoming` : format(day, 'd MMMM yyyy')}
             className={`
               relative p-2 sm:p-3 rounded-lg transition-all aspect-square flex items-center justify-center
+              hover:scale-105 cursor-pointer
               ${statusColor}
               ${!isSameMonth(day, monthStart) ? 'opacity-30' : ''}
               ${isSameDay(day, selectedDate) ? 'ring-2 ring-primary-600 ring-offset-2' : ''}
               ${isToday(day) ? 'font-bold' : ''}
-              ${!isFuture(day) ? 'hover:scale-105 cursor-pointer' : 'cursor-not-allowed'}
             `}
           >
             <span className="text-sm sm:text-base">{formattedDate}</span>
-            <div className="absolute left-2 bottom-2 flex gap-1">
+            {status !== 'future' && <div className="absolute left-2 bottom-2 flex gap-1">
               {/* Pushup dot */}
               {(entry?.fitness?.pushups?.sets?.length ?? 0) > 0 && (
                 <span
@@ -176,7 +176,7 @@ const Calendar = ({ onDateSelect, selectedDate }: CalendarProps) => {
                   )}`}
                 />
               )}
-            </div>
+            </div>}
             {isToday(day) && (
               <span className="absolute bottom-1 right-2 w-1 h-1 rounded-full bg-current"></span>
             )}
@@ -213,6 +213,10 @@ const Calendar = ({ onDateSelect, selectedDate }: CalendarProps) => {
         <div className="flex items-center gap-2">
           <div className="w-4 h-4 rounded bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600"></div>
           <span>No Data</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-4 h-4 rounded bg-gray-200 dark:bg-gray-700"></div>
+          <span>Upcoming</span>
         </div>
       </div>
     );
